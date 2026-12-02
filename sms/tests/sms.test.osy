@@ -28,7 +28,7 @@ void DeliverAll() {
 [Test(Desk)]
 void a_text_received_becomes_a_message_from_that_number() {
   runas (Hook) {
-    var r = ReceiveSms("+46 70-111 22 33", "+46766861004", "Is my order on its way?", "in-1");
+    var r = SmsConversationChannel.Receive("+46 70-111 22 33", "+46766861004", "Is my order on its way?", "in-1");
     UnitOfWork.Commit();
     Assert.True(r.Started);
   }
@@ -44,7 +44,7 @@ void a_text_received_becomes_a_message_from_that_number() {
 
 [Test(Desk)]
 void a_reply_is_texted_from_the_desks_number_and_its_report_moves_the_delivery() {
-  runas (Hook) { ReceiveSms("+46701112233", "+46766861004", "Is my order on its way?", "in-1"); UnitOfWork.Commit(); }
+  runas (Hook) { SmsConversationChannel.Receive("+46701112233", "+46766861004", "Is my order on its way?", "in-1"); UnitOfWork.Commit(); }
   runas (Ada) {
     Post(Conversation.Single(), "Yes — it arrives tomorrow.");
     UnitOfWork.Commit();
@@ -60,22 +60,22 @@ void a_reply_is_texted_from_the_desks_number_and_its_report_moves_the_delivery()
     Assert.Equal(DeliveryState.Sent, MessageDelivery.Single().State);
     carrierId = sent.CarrierId;
   }
-  runas (Hook) { SmsDeliveryReport(carrierId, true); UnitOfWork.Commit(); }
+  runas (Hook) { SmsConversationChannel.ReportDelivery(carrierId, true); UnitOfWork.Commit(); }
   runas (Ada) { Assert.Equal(DeliveryOutcome.Delivered, MessageDelivery.Single().Outcome); }
 }
 
 [Test(Desk)]
 void a_text_within_the_window_continues_the_conversation_and_one_after_it_starts_a_new_one() {
-  runas (Hook) { ReceiveSms("+46701112233", "+46766861004", "First question.", "in-1"); UnitOfWork.Commit(); }
+  runas (Hook) { SmsConversationChannel.Receive("+46701112233", "+46766861004", "First question.", "in-1"); UnitOfWork.Commit(); }
   TestClock.Advance(TimeSpan.FromDays(2));
   runas (Hook) {
-    var r = ReceiveSms("+46701112233", "+46766861004", "And another thing.", "in-2");
+    var r = SmsConversationChannel.Receive("+46701112233", "+46766861004", "And another thing.", "in-2");
     UnitOfWork.Commit();
     Assert.True(!r.Started);
   }
   TestClock.Advance(TimeSpan.FromDays(8));
   runas (Hook) {
-    var r = ReceiveSms("+46701112233", "+46766861004", "Weeks later — a new question.", "in-3");
+    var r = SmsConversationChannel.Receive("+46701112233", "+46766861004", "Weeks later — a new question.", "in-3");
     UnitOfWork.Commit();
     Assert.True(r.Started);
   }
@@ -85,9 +85,9 @@ void a_text_within_the_window_continues_the_conversation_and_one_after_it_starts
 [Test(Desk)]
 void the_same_text_delivered_twice_is_one_message() {
   runas (Hook) {
-    ReceiveSms("+46701112233", "+46766861004", "Hello?", "in-1");
+    SmsConversationChannel.Receive("+46701112233", "+46766861004", "Hello?", "in-1");
     UnitOfWork.Commit();
-    Assert.True(ReceiveSms("+46701112233", "+46766861004", "Hello?", "in-1").Duplicate);
+    Assert.True(SmsConversationChannel.Receive("+46701112233", "+46766861004", "Hello?", "in-1").Duplicate);
     UnitOfWork.Commit();
   }
   runas (Ada) { Assert.Equal(1, Message.Count()); }
@@ -95,7 +95,7 @@ void the_same_text_delivered_twice_is_one_message() {
 
 [Test(Desk)]
 void a_reply_too_long_for_a_text_is_refused_when_it_is_written() {
-  runas (Hook) { ReceiveSms("+46701112233", "+46766861004", "Tell me everything.", "in-1"); UnitOfWork.Commit(); }
+  runas (Hook) { SmsConversationChannel.Receive("+46701112233", "+46766861004", "Tell me everything.", "in-1"); UnitOfWork.Commit(); }
   runas (Ada) {
     var c = Conversation.Single();
     var long = "";
@@ -117,7 +117,7 @@ void a_channel_named_rather_than_numbered_is_not_ready_and_says_why() {
 
 [Test(Desk)]
 void erasing_a_customer_erases_the_texts_the_desk_sent_them() {
-  runas (Hook) { ReceiveSms("+46701112233", "+46766861004", "Is my order on its way?", "in-1"); UnitOfWork.Commit(); }
+  runas (Hook) { SmsConversationChannel.Receive("+46701112233", "+46766861004", "Is my order on its way?", "in-1"); UnitOfWork.Commit(); }
   runas (Ada) { Post(Conversation.Single(), "Yes — tomorrow."); UnitOfWork.Commit(); DeliverAll(); }
   runas (Ada) {
     Assert.Equal(1, OutgoingSms.Count(m => m.To == "+46701112233"));

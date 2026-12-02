@@ -45,26 +45,26 @@ public class SmsConversationChannel : IConversationChannel {
     var sent = SendSms(new SmsMessage { From = NormalisedPhone(Number), To = message.To, Text = message.Text }, idempotencyKey);
     return sent.Id.ToString();
   }
-}
 
-/// A text received — what the carrier's inbound webhook hands over: who sent it, to which of our numbers, the text and
-/// the carrier's id for it (the same id twice is the same text). Runs as the receiver's account, which the app's
-/// `IsConversationStaff` must admit.
-public InboundResult ReceiveSms(string from, string to, string text, string carrierId) {
-  var sender = NormalisedPhone(from);
-  if (sender == "") {
-    throw new ValidationException($"'{from}' is not a phone number — a text received must name its sender in E.164.");
+  /// A text received — what the carrier's inbound webhook hands over: who sent it, to which of our numbers, the text and
+  /// the carrier's id for it (the same id twice is the same text). Runs as the receiver's account, which the app's
+  /// `IsConversationStaff` must admit.
+  public static InboundResult Receive(string from, string to, string text, string carrierId) {
+    var sender = NormalisedPhone(from);
+    if (sender == "") {
+      throw new ValidationException($"'{from}' is not a phone number — a text received must name its sender in E.164.");
+    }
+    return ReceiveInbound(new InboundMessage {
+      ChannelKey = "sms", Endpoint = NormalisedPhone(to) == "" ? to.Trim() : NormalisedPhone(to), From = sender,
+      ExternalId = carrierId, Text = text,
+    });
   }
-  return ReceiveInbound(new InboundMessage {
-    ChannelKey = "sms", Endpoint = NormalisedPhone(to) == "" ? to.Trim() : NormalisedPhone(to), From = sender,
-    ExternalId = carrierId, Text = text,
-  });
-}
 
-/// A carrier's delivery report for a text it was handed (`carrierId` is ITS id for it): delivered, or failed and why.
-/// Moves the conversation's delivery for that text, and nothing else.
-public void SmsDeliveryReport(string carrierId, bool delivered, string? problem = null) {
-  var outgoing = OutgoingSms.FirstOrDefault(m => m.ProviderId == carrierId);
-  if (outgoing == null) { return; }
-  DeliveryReport("sms", outgoing.Id.ToString(), delivered ? DeliveryOutcome.Delivered : DeliveryOutcome.Failed, problem);
+  /// A carrier's delivery report for a text it was handed (`carrierId` is ITS id for it): delivered, or failed and why.
+  /// Moves the conversation's delivery for that text, and nothing else.
+  public static void ReportDelivery(string carrierId, bool delivered, string? problem = null) {
+    var outgoing = OutgoingSms.FirstOrDefault(m => m.ProviderId == carrierId);
+    if (outgoing == null) { return; }
+    DeliveryReport("sms", outgoing.Id.ToString(), delivered ? DeliveryOutcome.Delivered : DeliveryOutcome.Failed, problem);
+  }
 }

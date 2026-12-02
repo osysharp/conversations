@@ -15,13 +15,14 @@
 //   the customer's reply has nowhere to go — so this channel takes a NUMBER, and is not ready until it has one.
 //
 // ⚑ RECEIVING: a carrier's inbound-SMS webhook (46elks posts `from`, `to`, `message`, `id`) hands each text to
-//   `ReceiveSms`, and its delivery report to `SmsDeliveryReport`. The app's own endpoint for that webhook calls them
+//   `SmsConversationChannel.Receive`, and its delivery report to `SmsConversationChannel.ReportDelivery`. The app's own endpoint for that webhook calls them
 //   (as does a test), so the app decides how a carrier's request is authenticated.
 package Osysharp.Conversations.Sms {
-  version "0.2.0";
-  minPlatform "0.14.0";
+  version "1.0.0";
+  minPlatform "0.27.0";
   summary     "text messages as a channel for Osysharp.Conversations — replies through Osysharp.Sms's outbox from the app's own number, a text received continues that number's latest conversation within a window, carrier delivery reports, and a refusal of an alphanumeric sender that could never be answered.";
   completes   Osysharp.Conversations@0, Osysharp.Sms@0;
+  layout "Osysharp.Conversations.Sms" members;
   model "model/*.osy";
   use Osysharp.Identity@0;
   use Osysharp.Sms@0;

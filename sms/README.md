@@ -28,7 +28,7 @@ app.Sms = new SmsSetup { Sender = new ElksSmsSender { Username = …, Password =
 app.Conversations = new ConversationsSetup { Channels = [new SmsConversationChannel { Number = "+46766861004" }] };
 
 // The app's own endpoint for the carrier's inbound webhook and delivery report calls:
-//   ReceiveSms(from, to, message, id);  SmsDeliveryReport(id, delivered, problem);
+//   SmsConversationChannel.Receive(from, to, message, id);  SmsConversationChannel.ReportDelivery(id, delivered, problem);
 ```
 
 ## What it will not do
@@ -38,7 +38,7 @@ on, so the channel is not ready until it has one — and says so.
 
 ## Source and tests
 
-`model/SmsChannel.osy`; `tests/sms.test.osy` asserts what the carrier was handed, with a recording sender — no test texts
+`model/SmsConversationChannel.osy`; `tests/sms.test.osy` asserts what the carrier was handed, with a recording sender — no test texts
 anybody.
 
 ## Examples
@@ -55,7 +55,7 @@ using ConversationsSmsTests;
 [Test(Desk)]
 void a_text_received_becomes_a_message_from_that_number() {
   runas (Hook) {
-    var r = ReceiveSms("+46 70-111 22 33", "+46766861004", "Is my order on its way?", "in-1");
+    var r = SmsConversationChannel.Receive("+46 70-111 22 33", "+46766861004", "Is my order on its way?", "in-1");
     UnitOfWork.Commit();
     Assert.True(r.Started);
   }
@@ -81,7 +81,7 @@ using ConversationsSmsTests;
 
 [Test(Desk)]
 void a_reply_is_texted_from_the_desks_number_and_its_report_moves_the_delivery() {
-  runas (Hook) { ReceiveSms("+46701112233", "+46766861004", "Is my order on its way?", "in-1"); UnitOfWork.Commit(); }
+  runas (Hook) { SmsConversationChannel.Receive("+46701112233", "+46766861004", "Is my order on its way?", "in-1"); UnitOfWork.Commit(); }
   runas (Ada) {
     Post(Conversation.Single(), "Yes — it arrives tomorrow.");
     UnitOfWork.Commit();
@@ -97,7 +97,7 @@ void a_reply_is_texted_from_the_desks_number_and_its_report_moves_the_delivery()
     Assert.Equal(DeliveryState.Sent, MessageDelivery.Single().State);
     carrierId = sent.CarrierId;
   }
-  runas (Hook) { SmsDeliveryReport(carrierId, true); UnitOfWork.Commit(); }
+  runas (Hook) { SmsConversationChannel.ReportDelivery(carrierId, true); UnitOfWork.Commit(); }
   runas (Ada) { Assert.Equal(DeliveryOutcome.Delivered, MessageDelivery.Single().Outcome); }
 }
 ```
@@ -113,16 +113,16 @@ using ConversationsSmsTests;
 
 [Test(Desk)]
 void a_text_within_the_window_continues_the_conversation_and_one_after_it_starts_a_new_one() {
-  runas (Hook) { ReceiveSms("+46701112233", "+46766861004", "First question.", "in-1"); UnitOfWork.Commit(); }
+  runas (Hook) { SmsConversationChannel.Receive("+46701112233", "+46766861004", "First question.", "in-1"); UnitOfWork.Commit(); }
   TestClock.Advance(TimeSpan.FromDays(2));
   runas (Hook) {
-    var r = ReceiveSms("+46701112233", "+46766861004", "And another thing.", "in-2");
+    var r = SmsConversationChannel.Receive("+46701112233", "+46766861004", "And another thing.", "in-2");
     UnitOfWork.Commit();
     Assert.True(!r.Started);
   }
   TestClock.Advance(TimeSpan.FromDays(8));
   runas (Hook) {
-    var r = ReceiveSms("+46701112233", "+46766861004", "Weeks later — a new question.", "in-3");
+    var r = SmsConversationChannel.Receive("+46701112233", "+46766861004", "Weeks later — a new question.", "in-3");
     UnitOfWork.Commit();
     Assert.True(r.Started);
   }
