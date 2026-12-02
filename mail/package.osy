@@ -11,13 +11,14 @@
 //     app.Conversations = new ConversationsSetup { Channels = [new MailConversationChannel { Endpoints = ["support@acme.com"] }] };
 //
 // ⚑ RECEIVING: `Osysharp.Mail.Receiving` watches the app's mailboxes (Gmail / Microsoft 365 over OAuth, IMAP), and
-//   `app.Mail.Receiver = new MailIntoConversations();` files each mail it accepts through `ReceiveMail` — the same entry
+//   `app.Mail.Receiver = new MailIntoConversations();` files each mail it accepts through `MailConversationChannel.ReceiveMail` — the same entry
 //   point a test, or an app's own webhook, calls directly.
 package Osysharp.Conversations.Mail {
-  version "0.5.0";
-  minPlatform "0.14.0";
+  version "1.0.0";
+  minPlatform "0.27.0";
   summary     "email as a channel for Osysharp.Conversations — replies through Osysharp.Mail's outbox, from the address the customer wrote to and threaded; a mail received continues its conversation; out-of-office replies and bounces recognised.";
   completes   Osysharp.Conversations@0, Osysharp.Mail.Receiving@0;
+  layout "Osysharp.Conversations.Mail" members;
   model "model/*.osy";
   use Osysharp.Identity@0;
   use Osysharp.Mail@0;

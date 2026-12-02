@@ -1,0 +1,16 @@
+namespace Osysharp.Conversations.Mail;
+
+using Osysharp.Conversations;
+using Osysharp.Mail;
+using Osysharp.Storage;
+
+/// The mailbox receiver that files each mail into its conversation — `app.Mail.Receiver = new MailIntoConversations();`.
+/// Override `Arrived` to act on what it filed (open a ticket on a new conversation, move one that was waiting).
+public class MailIntoConversations : IMailReceiver {
+  public void Received(MailMessage mail, MailReceipt receipt) {
+    var original = receipt.OriginalId == Guid.Empty ? null : FileAsset.FirstOrDefault(f => f.Id == receipt.OriginalId);
+    Arrived(MailConversationChannel.ReceiveMail(mail, original), mail);
+  }
+  /// What the app does once a mail is in its conversation — nothing, unless overridden.
+  public virtual void Arrived(InboundResult result, MailMessage mail) { }
+}

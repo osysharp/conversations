@@ -1,0 +1,60 @@
+# restructure.plan — Osysharp.Conversations.Mail
+# Written by `osy restructure --plan`. It changes no source: review it in a diff, then choose
+#   a home: add `pin <Name> -> <Type>` under "pins";
+#   a name: edit the third column of its line in the rename list;
+#   a class or an actor stays a type where it is: add `keep <Name>` under "pins".
+# Run `osy restructure --plan` again: it keeps your lines and checks each one.
+# `osy restructure --apply` moves exactly the rows below, and refuses a plan the code no longer gives.
+#
+# folder: the whole package
+# 10 declarations: 8 given a home (0 as instance members, 0 beside their type), 0 tied, 0 with no home, 2 stay.
+# names: 0 renamed, 0 need a name, 8 keep theirs.
+
+## docs — 1 page read, 4 osy samples: rewritten by --apply through the same map; a part of a sample that does not parse is left as it is
+README.md
+# left untouched, does not parse as Osy#: README.md:13
+
+## homes — name, kind, home, as; why; how many references name it
+AddressOf                function  -> MailConversationChannel static              # its users · 4 references in 1 file
+ConversationTokenIn      function  -> MailConversationChannel static              # its users · 1 reference in 1 file
+IsAutomaticReply         function  -> MailConversationChannel static              # its users · 1 reference in 1 file
+IsBounce                 function  -> MailConversationChannel static              # its users · 2 references in 1 file
+NameOf                   function  -> MailConversationChannel static              # its users · 1 reference in 1 file
+PlusAddressed            function  -> MailConversationChannel static              # its users · 1 reference in 1 file
+ReceiveMail              function  -> MailConversationChannel static              # names it most · 25 references in 3 files
+WithoutPlus              function  -> MailConversationChannel static              # its users · 2 references in 1 file
+
+## files — each goes to a file of its own, named after it, beside the one it leaves (the layout: a file is about one thing)
+MailConversationChannel  class     -> model/MailConversationChannel.osy # from model/MailChannel.osy
+MailIntoConversations    class     -> model/MailIntoConversations.osy # from model/MailChannel.osy
+
+## stays
+MailConversationChannel  class     # a class with behaviour stays its own type
+MailIntoConversations    class     # a class with behaviour stays its own type
+
+## ties — nothing is guessed: each stays where it is until you pin it
+
+## no home — nothing ties it to one of the folder's types; it stays
+
+## could be instance — its first parameter is its home, but it is published by name, a saga undo calls it, it has overloads or a caller passes null, so it stays static
+
+## could be private — every reference is inside its home; the tool never narrows, a reviewer may
+AddressOf
+ConversationTokenIn
+IsAutomaticReply
+IsBounce
+NameOf
+PlusAddressed
+WithoutPlus
+
+## pins
+
+## rename list — old name, the tool's proposal, the name it gets. Edit the third column to choose another.
+AddressOf                MailConversationChannel.AddressOf            MailConversationChannel.AddressOf
+ConversationTokenIn      MailConversationChannel.ConversationTokenIn  MailConversationChannel.ConversationTokenIn
+IsAutomaticReply         MailConversationChannel.IsAutomaticReply     MailConversationChannel.IsAutomaticReply
+IsBounce                 MailConversationChannel.IsBounce             MailConversationChannel.IsBounce
+NameOf                   MailConversationChannel.NameOf               MailConversationChannel.NameOf
+PlusAddressed            MailConversationChannel.PlusAddressed        MailConversationChannel.PlusAddressed
+ReceiveMail              MailConversationChannel.ReceiveMail          MailConversationChannel.ReceiveMail
+WithoutPlus              MailConversationChannel.WithoutPlus          MailConversationChannel.WithoutPlus

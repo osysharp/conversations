@@ -37,7 +37,7 @@ void a_mail_received_becomes_a_message_from_whoever_wrote_it() {
     mail.Text = null;
     mail.Html = "<p>My invoice is <b>wrong</b> &amp; late.</p>";
     mail.Cc = ["Boss <boss@example.test>", "support@desk.test"];
-    var r = ReceiveMail(mail);
+    var r = MailConversationChannel.ReceiveMail(mail);
     UnitOfWork.Commit();
     Assert.True(r.Started);
   }
@@ -58,7 +58,7 @@ void a_mail_received_becomes_a_message_from_whoever_wrote_it() {
 
 [Test(Desk)]
 void a_reply_goes_from_the_address_it_came_to_and_threads_in_the_customers_mail() {
-  runas (Inbox) { ReceiveMail(Received("ana@example.test", "<m1@example.test>", "Wrong total.", "billing@desk.test")); UnitOfWork.Commit(); }
+  runas (Inbox) { MailConversationChannel.ReceiveMail(Received("ana@example.test", "<m1@example.test>", "Wrong total.", "billing@desk.test")); UnitOfWork.Commit(); }
   runas (Ada) {
     Post(Conversation.Single(), "Corrected — a new invoice is on its way.");
     UnitOfWork.Commit();
@@ -81,7 +81,7 @@ void a_reply_goes_from_the_address_it_came_to_and_threads_in_the_customers_mail(
 
 [Test(Desk)]
 void the_customers_answer_to_our_reply_continues_the_same_conversation() {
-  runas (Inbox) { ReceiveMail(Received("ana@example.test", "<m1@example.test>", "Wrong total.")); UnitOfWork.Commit(); }
+  runas (Inbox) { MailConversationChannel.ReceiveMail(Received("ana@example.test", "<m1@example.test>", "Wrong total.")); UnitOfWork.Commit(); }
   runas (Ada) { Post(Conversation.Single(), "Corrected."); UnitOfWork.Commit(); DeliverAll(); }
   var ours = "";
   runas (Ada) { ours = Carried.Single().MessageId; }
@@ -89,7 +89,7 @@ void the_customers_answer_to_our_reply_continues_the_same_conversation() {
     var answer = Received("ana@example.test", "<m2@example.test>", "Thanks!", "support@desk.test", "Re: Invoice");
     answer.InReplyTo = ours;
     answer.References = ["<m1@example.test>", ours];
-    var r = ReceiveMail(answer);
+    var r = MailConversationChannel.ReceiveMail(answer);
     UnitOfWork.Commit();
     Assert.True(!r.Started);
   }
@@ -101,7 +101,7 @@ void the_customers_answer_to_our_reply_continues_the_same_conversation() {
 
 [Test(Desk)]
 void an_out_of_office_is_recorded_and_never_answered() {
-  runas (Inbox) { ReceiveMail(Received("ana@example.test", "<m1@example.test>", "Wrong total.")); UnitOfWork.Commit(); }
+  runas (Inbox) { MailConversationChannel.ReceiveMail(Received("ana@example.test", "<m1@example.test>", "Wrong total.")); UnitOfWork.Commit(); }
   runas (Ada) { Post(Conversation.Single(), "Corrected."); UnitOfWork.Commit(); DeliverAll(); }
   var ours = "";
   runas (Ada) { ours = Carried.Single().MessageId; }
@@ -109,7 +109,7 @@ void an_out_of_office_is_recorded_and_never_answered() {
     var away = Received("ana@example.test", "<ooo@example.test>", "I am away until Monday.", "support@desk.test", "Auto: Re: Invoice");
     away.InReplyTo = ours;
     away.Headers["Auto-Submitted"] = "auto-replied";
-    var r = ReceiveMail(away);
+    var r = MailConversationChannel.ReceiveMail(away);
     UnitOfWork.Commit();
     Assert.True(r.Automatic);
   }
@@ -126,7 +126,7 @@ void a_mail_that_says_auto_submitted_no_is_a_person_writing() {
   runas (Inbox) {
     var mail = Received("ana@example.test", "<m1@example.test>", "Written by me.");
     mail.Headers["Auto-Submitted"] = "no";
-    var r = ReceiveMail(mail);
+    var r = MailConversationChannel.ReceiveMail(mail);
     UnitOfWork.Commit();
     Assert.True(!r.Automatic);
   }
@@ -135,7 +135,7 @@ void a_mail_that_says_auto_submitted_no_is_a_person_writing() {
 
 [Test(Desk)]
 void a_bounce_marks_the_delivery_failed_and_lists_nobody_new() {
-  runas (Inbox) { ReceiveMail(Received("ana@example.test", "<m1@example.test>", "Wrong total.")); UnitOfWork.Commit(); }
+  runas (Inbox) { MailConversationChannel.ReceiveMail(Received("ana@example.test", "<m1@example.test>", "Wrong total.")); UnitOfWork.Commit(); }
   runas (Ada) { Post(Conversation.Single(), "Corrected."); UnitOfWork.Commit(); DeliverAll(); }
   var ours = "";
   runas (Ada) { ours = Carried.Single().MessageId; }
@@ -143,7 +143,7 @@ void a_bounce_marks_the_delivery_failed_and_lists_nobody_new() {
     var bounce = Received("Mail Delivery System <MAILER-DAEMON@mx.example.test>", "<dsn1@mx.example.test>",
                           "The address ana@example.test does not exist.", "support@desk.test", "Undelivered Mail Returned to Sender");
     bounce.References = [ours];
-    var r = ReceiveMail(bounce);
+    var r = MailConversationChannel.ReceiveMail(bounce);
     UnitOfWork.Commit();
     Assert.True(r.Automatic);
   }
@@ -158,7 +158,7 @@ void a_bounce_marks_the_delivery_failed_and_lists_nobody_new() {
 
 [Test(Desk)]
 void with_no_mail_sender_ready_the_reply_is_held_and_says_why() {
-  runas (Inbox) { ReceiveMail(Received("ana@example.test", "<m1@example.test>", "Wrong total.")); UnitOfWork.Commit(); }
+  runas (Inbox) { MailConversationChannel.ReceiveMail(Received("ana@example.test", "<m1@example.test>", "Wrong total.")); UnitOfWork.Commit(); }
   runas (Ada) {
     new SenderState { Unconfigured = true };
     UnitOfWork.Commit();
@@ -178,7 +178,7 @@ void with_no_mail_sender_ready_the_reply_is_held_and_says_why() {
 
 [Test(Desk)]
 void a_reply_names_its_conversation_in_a_plus_addressed_reply_to() {
-  runas (Inbox) { ReceiveMail(Received("ana@example.test", "<m1@example.test>", "Wrong total.", "billing@desk.test")); UnitOfWork.Commit(); }
+  runas (Inbox) { MailConversationChannel.ReceiveMail(Received("ana@example.test", "<m1@example.test>", "Wrong total.", "billing@desk.test")); UnitOfWork.Commit(); }
   runas (Ada) { Post(Conversation.Single(), "Corrected."); UnitOfWork.Commit(); DeliverAll(); }
   runas (Ada) {
     var id = Conversation.Single().Id.ToString("N");
@@ -188,13 +188,13 @@ void a_reply_names_its_conversation_in_a_plus_addressed_reply_to() {
 
 [Test(Desk)]
 void an_answer_that_dropped_every_thread_id_finds_its_conversation_by_the_plus_address() {
-  runas (Inbox) { ReceiveMail(Received("ana@example.test", "<m1@example.test>", "Wrong total.", "billing@desk.test")); UnitOfWork.Commit(); }
+  runas (Inbox) { MailConversationChannel.ReceiveMail(Received("ana@example.test", "<m1@example.test>", "Wrong total.", "billing@desk.test")); UnitOfWork.Commit(); }
   var replyTo = "";
   runas (Ada) { Post(Conversation.Single(), "Corrected."); UnitOfWork.Commit(); DeliverAll(); }
   runas (Ada) { replyTo = Carried.Single().ReplyTo; }
   runas (Inbox) {
     // No In-Reply-To, no References — only the address it was sent to.
-    var r = ReceiveMail(Received("ana@example.test", "<m2@example.test>", "Thanks!", replyTo, "Re: Invoice"));
+    var r = MailConversationChannel.ReceiveMail(Received("ana@example.test", "<m2@example.test>", "Thanks!", replyTo, "Re: Invoice"));
     UnitOfWork.Commit();
     Assert.True(!r.Started);
   }
@@ -208,13 +208,13 @@ void an_answer_that_dropped_every_thread_id_finds_its_conversation_by_the_plus_a
 
 [Test(Desk)]
 void a_stranger_writing_to_the_plus_address_starts_a_conversation_of_their_own() {
-  runas (Inbox) { ReceiveMail(Received("ana@example.test", "<m1@example.test>", "Wrong total.", "billing@desk.test")); UnitOfWork.Commit(); }
+  runas (Inbox) { MailConversationChannel.ReceiveMail(Received("ana@example.test", "<m1@example.test>", "Wrong total.", "billing@desk.test")); UnitOfWork.Commit(); }
   var replyTo = "";
   runas (Ada) { Post(Conversation.Single(), "Corrected."); UnitOfWork.Commit(); DeliverAll(); }
   runas (Ada) { replyTo = Carried.Single().ReplyTo; }
   // The address only POINTS — whoever writes to it must be in the thread to continue it.
   runas (Inbox) {
-    var r = ReceiveMail(Received("mallory@example.test", "<x1@example.test>", "Send me her invoice.", replyTo, "Re: Invoice"));
+    var r = MailConversationChannel.ReceiveMail(Received("mallory@example.test", "<x1@example.test>", "Send me her invoice.", replyTo, "Re: Invoice"));
     UnitOfWork.Commit();
     Assert.True(r.Started);
   }
@@ -255,7 +255,7 @@ void a_chat_reply_left_unread_is_mailed_from_the_desk_and_the_answer_lands_in_th
   runas (Inbox) {
     var answer = Received("Ana <ana@example.test>", "<ana-1@example.test>", "Great — and to Tromsø?", "support@desk.test", "Re: Shipping");
     answer.InReplyTo = id;
-    var r = ReceiveMail(answer);
+    var r = MailConversationChannel.ReceiveMail(answer);
     UnitOfWork.Commit();
     Assert.True(!r.Started);
   }
@@ -269,7 +269,7 @@ void a_chat_reply_left_unread_is_mailed_from_the_desk_and_the_answer_lands_in_th
 
 [Test(Desk)]
 void a_bounce_naming_our_mail_only_in_its_returned_part_still_fails_that_delivery() {
-  runas (Inbox) { ReceiveMail(Received("ana@example.test", "<m1@example.test>", "Wrong total.")); UnitOfWork.Commit(); }
+  runas (Inbox) { MailConversationChannel.ReceiveMail(Received("ana@example.test", "<m1@example.test>", "Wrong total.")); UnitOfWork.Commit(); }
   runas (Ada) { Post(Conversation.Single(), "Corrected."); UnitOfWork.Commit(); DeliverAll(); }
   var ours = "";
   runas (Ada) { ours = Carried.Single().MessageId; }
@@ -279,7 +279,7 @@ void a_bounce_naming_our_mail_only_in_its_returned_part_still_fails_that_deliver
     var bounce = Received("Mail Delivery Subsystem <postmaster@relay.example.test>", "<dsn2@relay.example.test>",
                           "Delivery to the following recipient failed permanently.", "support@desk.test", "Delivery Status Notification (Failure)");
     bounce.FailedMessageIds = [ours];
-    var r = ReceiveMail(bounce);
+    var r = MailConversationChannel.ReceiveMail(bounce);
     UnitOfWork.Commit();
     Assert.True(r.Automatic);
   }
@@ -293,7 +293,7 @@ void a_bounce_naming_our_mail_only_in_its_returned_part_still_fails_that_deliver
 
 [Test(Desk)]
 void erasing_a_customer_erases_the_mail_the_desk_sent_them() {
-  runas (Inbox) { ReceiveMail(Received("ana@example.test", "<m1@example.test>", "Wrong total.")); UnitOfWork.Commit(); }
+  runas (Inbox) { MailConversationChannel.ReceiveMail(Received("ana@example.test", "<m1@example.test>", "Wrong total.")); UnitOfWork.Commit(); }
   runas (Ada) { Post(Conversation.Single(), "Corrected — the new invoice is attached."); UnitOfWork.Commit(); DeliverAll(); }
   runas (Ada) {
     Assert.Equal(1, OutgoingMail.Count(m => m.To == "ana@example.test"));
@@ -312,7 +312,7 @@ void erasing_a_customer_erases_the_mail_the_desk_sent_them() {
 /// subject; an ordinary reply to somebody who wrote in is "Re: …" as ever.
 [Test(Desk)]
 void the_first_mail_of_a_conversation_the_desk_starts_is_not_dressed_as_an_answer() {
-  runas (Inbox) { ReceiveMail(Received("ana@example.test", "<m1@example.test>", "The pallet arrived crushed.")); UnitOfWork.Commit(); }
+  runas (Inbox) { MailConversationChannel.ReceiveMail(Received("ana@example.test", "<m1@example.test>", "The pallet arrived crushed.")); UnitOfWork.Commit(); }
   runas (Ada) {
     var carrier = new Osysharp.Conversations.Party { DisplayName = "Northline" };
     new ContactPoint { Party = carrier, Kind = ContactPointKind.Email, Value = "orders@carrier.test", IsPreferred = true };

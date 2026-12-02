@@ -59,7 +59,7 @@ exactly as for a quoted Message-ID — anyone else starts a conversation of thei
 
 ## Receiving
 
-`ReceiveMail(MailMessage)` is the one entry point: it takes a mail as the mailbox receiver hands it over and answers
+`MailConversationChannel.ReceiveMail(MailMessage)` is the one entry point: it takes a mail as the mailbox receiver hands it over and answers
 what `ReceiveInbound` did. [Osysharp.Mail.Receiving](https://osyrin.com/templates/kits/mail-receiving/) watches the
 app's mailboxes (Gmail and Microsoft 365 over OAuth, IMAP), and `app.Mail.Receiver = new MailIntoConversations();` files
 each message it accepts through it; an app's own webhook can call it too. Called directly, it runs as the caller's
@@ -93,7 +93,7 @@ void a_mail_received_becomes_a_message_from_whoever_wrote_it() {
     mail.Text = null;
     mail.Html = "<p>My invoice is <b>wrong</b> &amp; late.</p>";
     mail.Cc = ["Boss <boss@example.test>", "support@desk.test"];
-    var r = ReceiveMail(mail);
+    var r = MailConversationChannel.ReceiveMail(mail);
     UnitOfWork.Commit();
     Assert.True(r.Started);
   }
@@ -164,7 +164,7 @@ using ConversationsMailTests;
 
 [Test(Desk)]
 void a_reply_goes_from_the_address_it_came_to_and_threads_in_the_customers_mail() {
-  runas (Inbox) { ReceiveMail(Received("ana@example.test", "<m1@example.test>", "Wrong total.", "billing@desk.test")); UnitOfWork.Commit(); }
+  runas (Inbox) { MailConversationChannel.ReceiveMail(Received("ana@example.test", "<m1@example.test>", "Wrong total.", "billing@desk.test")); UnitOfWork.Commit(); }
   runas (Ada) {
     Post(Conversation.Single(), "Corrected — a new invoice is on its way.");
     UnitOfWork.Commit();

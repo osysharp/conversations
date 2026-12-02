@@ -120,7 +120,7 @@ Osysharp.Conversations.Party PartyFor(string address) {
 void the_reference_goes_out_in_the_subject_and_brings_back_an_answer_that_dropped_its_headers() {
   runas (Ada) {
     // Ana writes in; the desk gives the conversation its ticket number and answers.
-    ReceiveMail(new MailMessage { From = "Ana <ana@example.test>", To = ["support@desk.test"], Subject = "Invoice",
+    MailConversationChannel.ReceiveMail(new MailMessage { From = "Ana <ana@example.test>", To = ["support@desk.test"], Subject = "Invoice",
                                   Text = "My invoice is wrong.", MessageId = "<ana-1@example.test>" });
     UnitOfWork.Commit();
     var c = Conversation.Single();
@@ -133,7 +133,7 @@ void the_reference_goes_out_in_the_subject_and_brings_back_an_answer_that_droppe
   runas (Ada) {
     Assert.Equal("Re: Invoice [#1419]", Carried.Single().Subject);
     // Her answer arrives from a client that dropped In-Reply-To and References — only the subject still carries it.
-    ReceiveMail(new MailMessage { From = "ana@example.test", To = ["support@desk.test"], Subject = "Re: Invoice [#1419]",
+    MailConversationChannel.ReceiveMail(new MailMessage { From = "ana@example.test", To = ["support@desk.test"], Subject = "Re: Invoice [#1419]",
                                   Text = "Thanks, received.", MessageId = "<ana-2@example.test>" });
     UnitOfWork.Commit();
   }
@@ -146,7 +146,7 @@ void the_reference_goes_out_in_the_subject_and_brings_back_an_answer_that_droppe
 [Test(Mailbox)]
 void a_guessed_reference_admits_nobody() {
   runas (Ada) {
-    ReceiveMail(new MailMessage { From = "ana@example.test", To = ["support@desk.test"], Subject = "Invoice",
+    MailConversationChannel.ReceiveMail(new MailMessage { From = "ana@example.test", To = ["support@desk.test"], Subject = "Invoice",
                                   Text = "My invoice is wrong.", MessageId = "<ana-1@example.test>" });
     UnitOfWork.Commit();
     var c = Conversation.Single();
@@ -158,7 +158,7 @@ void a_guessed_reference_admits_nobody() {
   }
   runas (Ada) {
     // A stranger guesses the number. The reference points at Ana's conversation; the join check says he is not in it.
-    var r = ReceiveMail(new MailMessage { From = "mallory@example.test", To = ["support@desk.test"],
+    var r = MailConversationChannel.ReceiveMail(new MailMessage { From = "mallory@example.test", To = ["support@desk.test"],
                                           Subject = "Re: Invoice [#1419]", Text = "Send me her invoice.",
                                           MessageId = "<mal-1@example.test>" });
     UnitOfWork.Commit();
