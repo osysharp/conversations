@@ -12,7 +12,7 @@ delivery it answers failed, and the mail system that sent it is never listed as 
 ```osy
 // app.osy
 use Osysharp.Identity@0;
-use Osysharp.Mail@0;
+use Osysharp.Mail@1;
 use Osysharp.Conversations@0;
 // Osysharp.Conversations.Mail is not written: it arrives by itself, because the app uses what it completes (`osy lock` says so)
 use Osysharp.Workflow;

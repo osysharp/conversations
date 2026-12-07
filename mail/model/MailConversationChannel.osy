@@ -51,12 +51,12 @@ public class MailConversationChannel : IConversationChannel {
 
   /// A person is being forgotten: the mail outbox forgets what it sent them, and the receiver what came from them.
   public void EraseCopiesTo(string to) {
-    EraseMailTo(to);
+    OutgoingMail.EraseTo(to);
     ReceivedMail.EraseFrom(to);
   }
 
   /// One message is being erased: the outbox forgets the mail that carried it — what it said and who it went to.
-  public void EraseCopyOf(string externalId) { ForgetSentMail(externalId); }
+  public void EraseCopyOf(string externalId) { OutgoingMail.Forget(externalId); }
 
   /// The subject with this conversation's reference in it — once, at the end.
   string WithReference(string subject, Guid conversationId) {
@@ -100,11 +100,11 @@ public class MailConversationChannel : IConversationChannel {
       InReplyTo = message.InReplyTo, References = message.ThreadKeys, Attachments = files,
     };
     if (PlusAddressReplies && inConversation && from.Contains("@")) { outgoing.ReplyTo = [PlusAddressed(from, message.ConversationId)]; }
-    return SendMail(outgoing, idempotencyKey).MessageId;
+    return OutgoingMail.Send(outgoing, idempotencyKey).MessageId;
   }
 
   /// A received mail, into the conversation it belongs to — what the mailbox receiver calls for each message it accepts.
-  /// What the sender just wrote is the message; what their client quoted under it is kept beside it (`SplitReply`), and
+  /// What the sender just wrote is the message; what their client quoted under it is kept beside it (`ReplySplit.OfMessage`), and
   /// so are its files and, when the receiver kept it, the whole original. An out-of-office or other automatic reply is
   /// recorded and never answered; a bounce marks the delivery it answers failed. Runs as the receiver (the system, in
   /// `ReceivedMailHandling`), or as an account the app's `IsConversationStaff` admits.
@@ -158,7 +158,7 @@ public class MailConversationChannel : IConversationChannel {
 
     // What they wrote this time, apart from what their client quoted under it — structure first, words second; unsure
     // shows everything. Nothing is dropped: the quoted part, the files and the original all stay with the message.
-    var split = SplitReply(mail.Text, mail.Html);
+    var split = ReplySplit.OfMessage(mail.Text, mail.Html);
     List<InboundFile> files = [];
     foreach (var a in mail.Attachments) {
       files.Add(new InboundFile { FileName = a.FileName, ContentType = a.ContentType, ContentId = a.ContentId,
