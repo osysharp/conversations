@@ -52,7 +52,7 @@ public class MailConversationChannel : IConversationChannel {
   /// A person is being forgotten: the mail outbox forgets what it sent them, and the receiver what came from them.
   public void EraseCopiesTo(string to) {
     EraseMailTo(to);
-    EraseMailFrom(to);
+    ReceivedMail.EraseFrom(to);
   }
 
   /// One message is being erased: the outbox forgets the mail that carried it — what it said and who it went to.

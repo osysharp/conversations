@@ -20,7 +20,7 @@ principal Ada => Person.Single(p => p.Email == "ada@desk.test");
 
 /// Watch the mailbox (its first poll is "now"), as the desk's admin would.
 void Watch() {
-  var w = WatchMailbox("watched@desk.test");
+  var w = MailboxWatch.Start("watched@desk.test");
   UnitOfWork.Commit();
   Workflow.Settle(w);
 }
