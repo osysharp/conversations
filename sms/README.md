@@ -11,7 +11,7 @@ delivery report moves the delivery it reports on. A reply too long for one text 
 ```osy
 // app.osy
 use Osysharp.Identity@0;
-use Osysharp.Sms@0;
+use Osysharp.Sms@1;
 use Osysharp.Sms.FortySixElks@0;              // or another carrier's sender
 use Osysharp.Conversations@0;
 // Osysharp.Conversations.Sms is not written: it arrives by itself, because the app uses what it completes (`osy lock` says so)

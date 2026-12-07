@@ -15,12 +15,12 @@ public class SmsConversationChannel : IConversationChannel {
   /// Ready when the app's text sender is, and the channel has a NUMBER to be answered on.
   public bool IsReady() {
     var sender = App.Setting<SmsSetup>().Sender;
-    return NormalisedPhone(Number) != "" && sender != null && sender.IsReady();
+    return PhoneNumber.Normalised(Number) != "" && sender != null && sender.IsReady();
   }
 
   /// What to fix: the number (a name cannot be answered), or the text sender.
   public string NotReadyReason() {
-    if (NormalisedPhone(Number) == "") {
+    if (PhoneNumber.Normalised(Number) == "") {
       return Number.Trim() == ""
         ? "The text-message channel has no number — set `Number` on SmsConversationChannel to the number customers text."
         : $"'{Number}' cannot be answered — a conversation needs a phone NUMBER to text from, not a name. Set `Number` to one (`+46766861004`).";
@@ -38,11 +38,11 @@ public class SmsConversationChannel : IConversationChannel {
   public int MaxLength() { return 1530; }
 
   /// A person is being forgotten: the text outbox forgets what it sent them.
-  public void EraseCopiesTo(string to) { EraseSmsTo(to); }
+  public void EraseCopiesTo(string to) { OutgoingSms.EraseTo(to); }
 
   /// Into the text outbox, from the channel's number; answers the outbox row's id — what a delivery report is matched by.
   public string Send(OutboundMessage message, string idempotencyKey) {
-    var sent = SendSms(new SmsMessage { From = NormalisedPhone(Number), To = message.To, Text = message.Text }, idempotencyKey);
+    var sent = OutgoingSms.Send(new SmsMessage { From = PhoneNumber.Normalised(Number), To = message.To, Text = message.Text }, idempotencyKey);
     return sent.Id.ToString();
   }
 
@@ -50,12 +50,12 @@ public class SmsConversationChannel : IConversationChannel {
   /// the carrier's id for it (the same id twice is the same text). Runs as the receiver's account, which the app's
   /// `IsConversationStaff` must admit.
   public static InboundResult Receive(string from, string to, string text, string carrierId) {
-    var sender = NormalisedPhone(from);
+    var sender = PhoneNumber.Normalised(from);
     if (sender == "") {
       throw new ValidationException($"'{from}' is not a phone number — a text received must name its sender in E.164.");
     }
     return ReceiveInbound(new InboundMessage {
-      ChannelKey = "sms", Endpoint = NormalisedPhone(to) == "" ? to.Trim() : NormalisedPhone(to), From = sender,
+      ChannelKey = "sms", Endpoint = PhoneNumber.Normalised(to) == "" ? to.Trim() : PhoneNumber.Normalised(to), From = sender,
       ExternalId = carrierId, Text = text,
     });
   }
