@@ -13,7 +13,7 @@ delivery report moves the delivery it reports on. A reply too long for one text 
 use Osysharp.Identity@0;
 use Osysharp.Sms@1;
 use Osysharp.Sms.FortySixElks@0;              // or another carrier's sender
-use Osysharp.Conversations@0;
+use Osysharp.Conversations@1;
 // Osysharp.Conversations.Sms is not written: it arrives by itself, because the app uses what it completes (`osy lock` says so)
 use Osysharp.Workflow;
 use Osysharp.Ui;
@@ -83,7 +83,7 @@ using ConversationsSmsTests;
 void a_reply_is_texted_from_the_desks_number_and_its_report_moves_the_delivery() {
   runas (Hook) { SmsConversationChannel.Receive("+46701112233", "+46766861004", "Is my order on its way?", "in-1"); UnitOfWork.Commit(); }
   runas (Ada) {
-    Post(Conversation.Single(), "Yes — it arrives tomorrow.");
+    Conversation.Single().Send("Yes — it arrives tomorrow.");
     UnitOfWork.Commit();
     DeliverAll();
   }

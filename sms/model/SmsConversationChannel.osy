@@ -54,7 +54,7 @@ public class SmsConversationChannel : IConversationChannel {
     if (sender == "") {
       throw new ValidationException($"'{from}' is not a phone number — a text received must name its sender in E.164.");
     }
-    return ReceiveInbound(new InboundMessage {
+    return ConversationChannels.Receive(new InboundMessage {
       ChannelKey = "sms", Endpoint = PhoneNumber.Normalised(to) == "" ? to.Trim() : PhoneNumber.Normalised(to), From = sender,
       ExternalId = carrierId, Text = text,
     });
@@ -65,6 +65,6 @@ public class SmsConversationChannel : IConversationChannel {
   public static void ReportDelivery(string carrierId, bool delivered, string? problem = null) {
     var outgoing = OutgoingSms.FirstOrDefault(m => m.ProviderId == carrierId);
     if (outgoing == null) { return; }
-    DeliveryReport("sms", outgoing.Id.ToString(), delivered ? DeliveryOutcome.Delivered : DeliveryOutcome.Failed, problem);
+    MessageDelivery.Report("sms", outgoing.Id.ToString(), delivered ? DeliveryOutcome.Delivered : DeliveryOutcome.Failed, problem);
   }
 }

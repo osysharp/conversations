@@ -46,7 +46,7 @@ void a_text_received_becomes_a_message_from_that_number() {
 void a_reply_is_texted_from_the_desks_number_and_its_report_moves_the_delivery() {
   runas (Hook) { SmsConversationChannel.Receive("+46701112233", "+46766861004", "Is my order on its way?", "in-1"); UnitOfWork.Commit(); }
   runas (Ada) {
-    Post(Conversation.Single(), "Yes — it arrives tomorrow.");
+    Conversation.Single().Send("Yes — it arrives tomorrow.");
     UnitOfWork.Commit();
     DeliverAll();
   }
@@ -100,7 +100,7 @@ void a_reply_too_long_for_a_text_is_refused_when_it_is_written() {
     var c = Conversation.Single();
     var long = "";
     while (long.Length < 1600) { long = long + "All the details. "; }
-    var e = Assert.Throws(() => { Post(c, long); });
+    var e = Assert.Throws(() => { c.Send(long); });
     Assert.Contains("one sms message carries at most 1530", e.Message);
     Assert.Equal(0, MessageDelivery.Count());
   }
@@ -118,7 +118,7 @@ void a_channel_named_rather_than_numbered_is_not_ready_and_says_why() {
 [Test(Desk)]
 void erasing_a_customer_erases_the_texts_the_desk_sent_them() {
   runas (Hook) { SmsConversationChannel.Receive("+46701112233", "+46766861004", "Is my order on its way?", "in-1"); UnitOfWork.Commit(); }
-  runas (Ada) { Post(Conversation.Single(), "Yes — tomorrow."); UnitOfWork.Commit(); DeliverAll(); }
+  runas (Ada) { Conversation.Single().Send("Yes — tomorrow."); UnitOfWork.Commit(); DeliverAll(); }
   runas (Ada) {
     Assert.Equal(1, OutgoingSms.Count(m => m.To == "+46701112233"));
     // What a privacy request's erasure of their contact points asks of this channel (Osysharp.Privacy.Conversations).

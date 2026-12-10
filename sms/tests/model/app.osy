@@ -80,5 +80,5 @@ workflow CopyErasing {
   Tracks    = CopyErasure.State;
   Autostart = true;
   Initial   = Erased;
-  state Erased { enter { ChannelReaching(ContactPointKind.Phone)!.EraseCopiesTo(this.Item.Address); } }
+  state Erased { enter { ConversationChannels.Reaching(ContactPointKind.Phone)!.EraseCopiesTo(this.Item.Address); } }
 }
