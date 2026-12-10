@@ -1,0 +1,18 @@
+namespace Osysharp.Conversations;
+
+/// A channel-side id this conversation answers to — every Message-ID sent or received in it, an SMS thread, a WhatsApp
+/// conversation id. An inbound message is matched by these.
+[Unique(ChannelKey, Key)]
+[Authority(Extensible)]
+public entity ConversationThreadKey {
+  [CreatedAt] DateTime? CreatedAt;
+  [Required] Conversation Conversation;
+  [Required, MaxLength(40)] string ChannelKey;
+  [Required, MaxLength(255)] string Key;
+
+  security {
+    deny read when !IsConversationStaff;
+    deny create when !IsConversationStaff;
+    deny update when !IsConversationStaff;
+  }
+}

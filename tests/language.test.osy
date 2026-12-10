@@ -13,7 +13,7 @@ using Osysharp.Conversations;
 using ConversationsKitTests;
 
 InboundResult MailIn(string from, string id, string text, string subject = "Order") {
-  return ReceiveInbound(new InboundMessage { ChannelKey = "email", Endpoint = "support@desk.test", From = from,
+  return ConversationChannels.Receive(new InboundMessage { ChannelKey = "email", Endpoint = "support@desk.test", From = from,
                                              ExternalId = id, Subject = subject, Text = text });
 }
 
@@ -37,7 +37,7 @@ void an_english_reply_reaches_a_swedish_customer_in_swedish_marked_as_translated
   runas (Inbox) { MailIn("ana@example.test", "<s1@example.test>", "Hej, jag har inte fått min beställning."); UnitOfWork.Commit(); }
   Background.Settle();
   runas (Ada) {
-    Post(Conversation.Single(), "It left the warehouse this morning.");
+    Conversation.Single().Send("It left the warehouse this morning.");
     UnitOfWork.Commit();
   }
   Background.Settle();
@@ -53,8 +53,8 @@ void an_english_reply_reaches_a_swedish_customer_in_swedish_marked_as_translated
     Assert.Equal(TextSource.Machine, sv.Source);
     Assert.Equal("tagging", sv.Engine);
     // The desk is told what the customer was sent; the customer, what she is reading.
-    Assert.Equal("Sent in Swedish", ShownFor(reply.Id, true).Note);
-    var hers = ShownFor(reply.Id, false);
+    Assert.Equal("Sent in Swedish", MessageText.ShownFor(reply.Id, true).Note);
+    var hers = MessageText.ShownFor(reply.Id, false);
     Assert.Equal("[sv] It left the warehouse this morning.", hers.Text);
     Assert.Equal("Translated from English", hers.Note);
   }
@@ -65,7 +65,7 @@ void the_text_the_customer_received_is_recorded_as_delivered() {
   runas (Inbox) { MailIn("ana@example.test", "<s1@example.test>", "Hej, jag har inte fått min beställning."); UnitOfWork.Commit(); }
   Background.Settle();
   runas (Ada) {
-    Post(Conversation.Single(), "It left the warehouse this morning.");
+    Conversation.Single().Send("It left the warehouse this morning.");
     UnitOfWork.Commit();
   }
   // The delivery WAITS for her rendering — it is made after the post — and then sends that, never the English.
@@ -107,9 +107,9 @@ void a_card_number_never_reaches_the_translator_or_the_store() {
 
 [Test(Desk)]
 void a_card_number_in_a_web_chat_or_a_desk_reply_is_never_stored_either() {
-  runas (new Visitor { Id = "visit-pay" }) { StartConversation("Can you charge 5555555555554444 for the order?", "Pay"); }
+  runas (new Visitor { Id = "visit-pay" }) { Conversation.Start("Can you charge 5555555555554444 for the order?", "Pay"); }
   runas (Ada) {
-    Post(Conversation.Single(), "Please never send a card here — we removed 5555 5555 5555 4444 from the chat.");
+    Conversation.Single().Send("Please never send a card here — we removed 5555 5555 5555 4444 from the chat.");
     UnitOfWork.Commit();
   }
   runas (Ada) { Assert.Equal(0, Message.Count(m => m.Text.Contains("5555555555554444") || m.Text.Contains("5555 5555 5555 4444"))); }
@@ -120,7 +120,7 @@ void with_no_translator_nothing_is_translated_and_the_original_is_the_canonical_
   runas (Ada) { new TranslatorDown(); UnitOfWork.Commit(); }
   runas (Inbox) { MailIn("ana@example.test", "<s1@example.test>", "Hej, jag har inte fått min beställning."); UnitOfWork.Commit(); }
   runas (Ada) {
-    Post(Conversation.Single(), "It left the warehouse this morning.");
+    Conversation.Single().Send("It left the warehouse this morning.");
     UnitOfWork.Commit();
   }
   Background.Settle();
@@ -132,10 +132,10 @@ void with_no_translator_nothing_is_translated_and_the_original_is_the_canonical_
     Assert.Equal(0, MessageText.Count());
     Assert.Equal(0, Handed.Count());
     // …and the desk is told why, in words it can act on.
-    var status = LanguageStatusOf(m.Conversation.Id);
+    var status = LanguageStatus.Read(m.Conversation.Id);
     Assert.True(status.Off);
     Assert.Equal("The tagging translator's key is missing.", status.Reason);
-    Assert.Equal("Not translated — The tagging translator's key is missing.", ShownFor(m.Id, true).Note);
+    Assert.Equal("Not translated — The tagging translator's key is missing.", MessageText.ShownFor(m.Id, true).Note);
   }
 }
 
@@ -149,19 +149,19 @@ void a_message_that_came_while_the_translator_was_down_is_translated_once_it_is_
   runas (Ada) {
     Assert.Equal(0, MessageLanguageWork.Count());
     var c = Conversation.Single();
-    Assert.Equal(1, LanguageStatusOf(c.Id).Untranslated);
-    Assert.Equal("Not translated — The tagging translator's key is missing.", ShownFor(Message.Single().Id, true).Note);
+    Assert.Equal(1, LanguageStatus.Read(c.Id).Untranslated);
+    Assert.Equal("Not translated — The tagging translator's key is missing.", MessageText.ShownFor(Message.Single().Id, true).Note);
     TranslatorDown.Single().Down = false;
     UnitOfWork.Commit();
-    Assert.Equal(1, LanguageStatusOf(c.Id).Untranslated);
-    Assert.Equal(1, TranslateConversationAgain(c.Id));
+    Assert.Equal(1, LanguageStatus.Read(c.Id).Untranslated);
+    Assert.Equal(1, Conversation.TranslateAgain(c.Id));
     UnitOfWork.Commit();
   }
   Background.Settle();
   runas (Ada) {
     Assert.Equal(TextSource.Machine, Message.Single().CanonicalSource);
     Assert.Equal(LanguageWorkState.Done, MessageLanguageWork.Single().State);
-    Assert.Equal(0, LanguageStatusOf(Conversation.Single().Id).Untranslated);
+    Assert.Equal(0, LanguageStatus.Read(Conversation.Single().Id).Untranslated);
   }
 }
 
@@ -203,7 +203,7 @@ void a_translator_that_fails_is_tried_again_then_the_desk_is_told_and_the_reply_
   runas (Ada) {
     new TranslatorFails();
     UnitOfWork.Commit();
-    Post(Conversation.Single(), "It left the warehouse this morning.");
+    Conversation.Single().Send("It left the warehouse this morning.");
     UnitOfWork.Commit();
   }
   Background.Settle();
@@ -224,7 +224,7 @@ void a_translator_that_fails_is_tried_again_then_the_desk_is_told_and_the_reply_
     Assert.Equal(LanguageWorkState.Unavailable, work.State);
     Assert.Equal(3, work.Attempts);
     Assert.Equal("The translator failed: the translation provider answered 503", work.Problem);
-    Assert.Equal(1, LanguageStatusOf(reply.Conversation.Id).Untranslated);
+    Assert.Equal(1, LanguageStatus.Read(reply.Conversation.Id).Untranslated);
     // An answer in the desk's language beats none: the reply went out as written.
     Assert.Equal(DeliveryState.Sent, MessageDelivery.Single().State);
     Assert.Equal("It left the warehouse this morning.", Carried.Single().Text);
@@ -233,14 +233,14 @@ void a_translator_that_fails_is_tried_again_then_the_desk_is_told_and_the_reply_
   runas (Ada) {
     TranslatorFails.Single().Delete();
     UnitOfWork.Commit();
-    Assert.Equal(1, TranslateConversationAgain(Conversation.Single().Id));
+    Assert.Equal(1, Conversation.TranslateAgain(Conversation.Single().Id));
     UnitOfWork.Commit();
   }
   Background.Settle();
   runas (Ada) {
     Assert.Equal(LanguageWorkState.Done, MessageLanguageWork.Single(w => w.Message.Direction == MessageDirection.Outbound).State);
     Assert.Equal("[sv] It left the warehouse this morning.", MessageText.Single().Text);
-    Assert.Equal(0, LanguageStatusOf(Conversation.Single().Id).Untranslated);
+    Assert.Equal(0, LanguageStatus.Read(Conversation.Single().Id).Untranslated);
   }
 }
 
@@ -248,7 +248,7 @@ void a_translator_that_fails_is_tried_again_then_the_desk_is_told_and_the_reply_
 
 [Test(Desk)]
 void the_widget_says_the_apps_own_words_and_the_kits_for_the_rest() {
-  var words = ChatWidgetWords();
+  var words = WidgetWords.Current();
   Assert.Equal("Ask the shop anything — we answer within the hour.", words.Intro);
   Assert.Equal("Chat with us", words.Title);
   Assert.Equal("Start the conversation", words.Start);

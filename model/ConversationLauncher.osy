@@ -1,0 +1,43 @@
+namespace Osysharp.Conversations;
+
+using Osysharp.Ui;
+
+/// The chat as a button in the corner of every page it is placed on — the end corner, so it is on the left in a
+/// right-to-left page — that opens the widget in a panel over the page. Place it once, in a layout, and it follows the
+/// person from page to page; the panel stays open while they move. `slot help` is the widget's. `lift`: how far above
+/// the window's bottom edge it sits — raise it above a phone's bottom bar (`lift: Layout.AtLeast(Tablet) ? "1.25rem" : "5.5rem"`).
+///     ConversationLauncher { slot help { KnowledgeQuickSearch(); } }
+[Composable]
+[AllowAnonymous]
+public component ConversationLauncher(string? title = null, string? intro = null, string? label = null,
+                                      string lift = "1.25rem") {
+  bool open = false;
+  // Its name and its button's — the app's `ConversationCopy`, in the reader's language; `label` given here wins.
+  WidgetWords words = new WidgetWords();
+  on mount { words = WidgetWords.Current(); }
+  live var named = label ?? words.LauncherLabel;
+  action Toggle() { open = !open; }
+  action Close() { open = false; }
+  render {
+    Box(position: Position.Fixed, bottom: lift, right: 5, z: ZIndex.Overlay, label: named) {
+      if (open) {
+        // The widget's own card IS the panel — one frame, its title row carrying the close button.
+        Box(position: Position.Absolute, bottom: "64px", right: 0, w: Layout.AtLeast(Tablet) ? "380px" : "calc(100vw - 2.5rem)",
+            maxH: "calc(100vh - 7rem)", overflowY: Overflow.Auto, rounded: Radius.Lg, shadow: Shadow.Floating,
+            animation: KitArrive, role: UiRole.Dialog, label: title ?? words.Title) {
+          ConversationWidget(title, intro) { slot help { Slot("help"); } }
+          Box(position: Position.Absolute, top: 3, right: 3) {
+            IconButton(words.LauncherClose, Close, tone: Tone.Ghost, size: Size.Sm) { Icon(Icons.Close); }
+          }
+        }
+      }
+      Pressable(onClick: Toggle, label: open ? words.LauncherClose : named, w: "52px", h: "52px", rounded: Radius.Circle,
+                bg: Colors.Primary, color: Colors.OnPrimary, shadow: Shadow.Floating, cursor: Cursor.Pointer,
+                expanded: open) {
+        Row(justify: Justify.Center, align: Align.Center, w: "100%", h: "100%") {
+          if (open) { Icon(Icons.Close, size: 22); } else { Icon(Icons.Messages, size: 22); }
+        }
+      }
+    }
+  }
+}

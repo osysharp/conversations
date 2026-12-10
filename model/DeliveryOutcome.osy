@@ -1,0 +1,8 @@
+namespace Osysharp.Conversations;
+
+/// What the carrier said afterwards — `MessageDelivery.Report`'s to write.
+public enum DeliveryOutcome {
+  [Label("Delivered")] Delivered,
+  [Label("Read")] Read,
+  [Label("Failed")] Failed,
+}

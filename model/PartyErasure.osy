@@ -1,0 +1,223 @@
+namespace Osysharp.Conversations;
+
+/// One erasure — what it reached, when, and why. Recorded by `Osysharp.Privacy.Conversations` as a request's plan runs,
+/// or as the daily purge ends a conversation's period; the kit's run (`PartyErasing`) does the writes. Kept as the
+/// record of what each erasure reached.
+[Authority(Extensible)]
+public entity PartyErasure {
+  /// Whose — empty when a conversation's period ended (nobody asked; its time was up).
+  Party? Party;
+  /// Only this conversation — empty for every conversation the party was in.
+  Conversation? Conversation;
+  ErasureReach Reach;
+  [Required] DateTime At;
+  /// Why — a fact, said in the reader's language wherever it is shown (the timeline's line for it).
+  ErasureCause Cause = ErasureCause.Request;
+  /// What it reached — counts, the record of the copy register having been walked.
+  int MessagesErased;
+  int RenderingsDeleted;
+  int PointsDeleted;
+  /// Files and originals deleted.
+  int FilesDeleted;
+  ErasureState State;                                     // no default — PartyErasing owns it
+
+  security {
+    deny read when !IsConversationStaff;
+    // SECURITY-INVARIANT(conversations-an-erasure-follows-the-plan): nobody — staff, an admin, the app's own code —
+    // records an erasure. Only a workflow run does: `Osysharp.Privacy`'s request run (after its plan decided what is
+    // kept for legal claims) and its daily purge. An erasure recorded directly would bypass the plan and could erase a
+    // complaint the company must keep. Guarded by Osysharp.Privacy.Conversations' tests:
+    // `nobody_erases_a_customer_except_through_a_privacy_request`.
+    deny create;
+    deny update;
+    deny delete;
+  }
+
+  // Their words, in the erasure's conversations.
+  [SuppressWarning("cost-unbounded-read")]   // an erasure must reach everything one person wrote
+  internal void EraseWords() {
+    var party = this.Party!;
+    var theirs = party.ConversationsOf(this.Conversation);
+    var messages = 0;
+    var renderings = 0;
+    foreach (var c in theirs) {
+      // A conversation they STARTED carries their words in its subject.
+      if (Participant.Any(s => s.Conversation == c && s.Party == party && s.Role == ParticipantRole.Customer) && c.Subject != null) {
+        c.Subject = null;
+      }
+      var here = 0;
+      foreach (var m in Message.Where(m => m.ByParty == party && m.Conversation == c).ToList()) {
+        foreach (var r in MessageText.Where(r => r.Message == m).ToList()) { r.Delete(); renderings = renderings + 1; }
+        m.Text = ConversationWords.Erased();
+        m.QuotedText = null;
+        m.CanonicalText = null;
+        m.Language = null;
+        m.AlsoTo = null;
+        this.FilesDeleted = this.FilesDeleted + m.EraseFilesAbout(party);
+        here = here + 1;
+      }
+      messages = messages + here;
+      // …and the name each of their entries was signed with: who they are may be kept elsewhere (with a complaint, for
+      // legal claims) — restricted there, never left readable here.
+      foreach (var entry in ConversationEntry.Where(x => x.Conversation == c && x.ByParty == party && x.ByName != "").ToList()) {
+        entry.ByName = "";
+      }
+      // The facts: how many messages, and why — said in the reader's language when the timeline is read.
+      var erased = c.Record("conversations.party-erased", "Osysharp.Conversations");
+      erased.Count = here;
+      erased.Cause = this.Cause;
+    }
+    this.MessagesErased = messages;
+    this.RenderingsDeleted = renderings;
+  }
+
+  // SECURITY-INVARIANT(erasure-blanks-the-desks-words-beside): erasing a person's conversation also blanks what the DESK
+  // wrote about them in the side conversations beside it — every desk message and note there, its renderings, files and
+  // the copy the channel sent (`EraseCopyOf`), the side conversations' subjects and the subject the parent's line repeats —
+  // while the other side's own words stay theirs. Failure mode: the customer is erased, and "her order 4471 to Elm Street
+  // never arrived" survives in the mail the desk sent a carrier. Guarded by Osysharp.Privacy.Conversations' tests
+  // `an_erasure_blanks_what_the_desk_wrote_about_her_in_a_side_conversation_and_keeps_the_suppliers_words`.
+  [SuppressWarning("cost-unbounded-read")]   // one conversation's side conversations, and an erasure must reach every word in them
+  internal void EraseDeskWordsBeside() {
+    var parent = this.Conversation!;
+    var messages = 0;
+    List<Osysharp.Conversations.Conversation> sides = Osysharp.Conversations.Conversation.Where(c => c.SideOf != null && c.SideOf.Id == parent.Id).ToList();
+    foreach (var side in sides) {
+      foreach (var m in Message.Where(m => m.Conversation == side && m.ByParty == null).ToList()) {
+        foreach (var r in MessageText.Where(r => r.Message == m).ToList()) { r.Delete(); this.RenderingsDeleted = this.RenderingsDeleted + 1; }
+        // The copy the channel sent (the mail in its outbox) carries the same words.
+        foreach (var d in MessageDelivery.Where(d => d.Message == m && d.ExternalId != null).ToList()) {
+          var channel = ConversationChannels.ForKey(d.ChannelKey);
+          if (channel != null) { channel!.EraseCopyOf(d.ExternalId!); }
+        }
+        m.Text = ConversationWords.Erased();
+        m.QuotedText = null;
+        m.CanonicalText = null;
+        this.FilesDeleted = this.FilesDeleted + m.EraseFilesOf();
+        messages = messages + 1;
+      }
+      side.Subject = null;
+      var erased = side.Record("conversations.party-erased", "Osysharp.Conversations");
+      erased.Count = messages;
+      erased.Cause = this.Cause;
+    }
+    // The parent's "side conversation started" line repeats the side's subject.
+    foreach (var ev in ConversationEvent.Where(ev => ev.Conversation == parent && ev.Side != null && ev.Detail != "").ToList()) {
+      ev.Detail = "";
+    }
+    this.MessagesErased = messages;
+  }
+
+  // The redacted copies of their words — what search and similar conversations read.
+  [SuppressWarning("cost-unbounded-read")]   // an erasure must reach everything one person wrote
+  internal void EraseCanonicalCopies() {
+    var party = this.Party!;
+    var n = 0;
+    foreach (var c in party.ConversationsOf(this.Conversation)) {
+      foreach (var m in Message.Where(m => m.ByParty == party && m.Conversation == c && m.CanonicalText != null).ToList()) {
+        m.CanonicalText = null;
+        n = n + 1;
+      }
+    }
+    this.MessagesErased = n;
+  }
+
+  // Who they are: every way to reach them (and what each channel keeps of what was sent there), their name, their
+  // language and the app's own fields. The party row stays, so the conversations they took part in keep an author.
+  [SuppressWarning("cost-unbounded-read")]   // an erasure must reach everything that names one person
+  internal void EraseIdentity() {
+    var party = this.Party!;
+    var setup = App.Setting<ConversationsSetup>();
+    // Every party merged INTO this one is the same person — a browser that proved this address, a second record the desk
+    // merged — and kept its own points as a tombstone: they go too, or a self-service erasure would leave the visitor
+    // party's own point, holding the address, behind its merge.
+    List<Osysharp.Conversations.Party> people = [party];
+    for (var i = 0; i < people.Count; i++) {
+      foreach (var a in Osysharp.Conversations.Party.Where(p => p.MergedInto == people[i]).ToList()) {
+        if (!people.Any(x => x.Id == a.Id)) { people.Add(a); }
+      }
+    }
+    var points = 0;
+    foreach (var who in people) {
+      foreach (var p in ContactPoint.Where(p => p.Party == who).ToList()) {
+        if (p.Kind != ContactPointKind.Visitor) {
+          foreach (var channel in setup.Channels) {
+            if (channel.Reaches == p.Kind) { channel.EraseCopiesTo(p.Value); }
+          }
+          // The conversations' own delivery records name the address each reply went to.
+          foreach (var d in MessageDelivery.Where(d => d.To == p.Value).ToList()) { d.To = null; }
+        }
+        p.Delete();
+        points = points + 1;
+      }
+      // A merge says why it was made — "Proved ann@x.com with a code" — and that sentence names them.
+      foreach (var m in PartyMerge.Where(m => m.Kept == who || m.Absorbed == who).ToList()) { m.Reason = ""; }
+      // Every entry they wrote shows their name as it was then — a copy of who they are.
+      foreach (var entry in ConversationEntry.Where(x => x.ByParty == who && x.ByName != "").ToList()) { entry.ByName = ""; }
+      // …and every event that NAMES them (a merge of their records) keeps their name as a fact — a copy too.
+      foreach (var ev in ConversationEvent.Where(x => x.PersonParty == who && x.Person != "").ToList()) { ev.Person = ""; }
+      foreach (var ev in ConversationEvent.Where(x => x.OtherParty == who && x.OtherPerson != "").ToList()) { ev.OtherPerson = ""; }
+      setup.Parties.Erase(who);
+      who.DisplayName = "";
+      who.Language = null;
+      who.ErasedAt = DateTime.UtcNow;
+    }
+    this.PointsDeleted = points;
+  }
+
+  // A conversation whose period ended: every entry's words, every file, the subject — its shape and an event kept.
+  [SuppressWarning("cost-unbounded-read")]   // one conversation, and its expiry must reach every entry of it
+  internal void ExpireConversation() {
+    var c = this.Conversation!;
+    var messages = 0;
+    foreach (var m in Message.Where(m => m.Conversation == c).ToList()) {
+      foreach (var r in MessageText.Where(r => r.Message == m).ToList()) { r.Delete(); this.RenderingsDeleted = this.RenderingsDeleted + 1; }
+      m.Text = ConversationWords.Erased();
+      m.QuotedText = null;
+      m.CanonicalText = null;
+      m.AlsoTo = null;
+      this.FilesDeleted = this.FilesDeleted + m.EraseFilesOf();
+      messages = messages + 1;
+    }
+    // Its events keep their place and kind, and lose every fact that could say who or what: each reads as erased.
+    foreach (var ev in ConversationEvent.Where(ev => ev.Conversation == c).ToList()) {
+      ev.Erased = true;
+      ev.Person = "";
+      ev.OtherPerson = "";
+      ev.Detail = "";
+      ev.Facts = null;
+    }
+    // The names its customers wrote under — the desk's own staff keep theirs: a colleague's name is not the customer's.
+    foreach (var entry in ConversationEntry.Where(x => x.Conversation == c && x.ByParty != null && x.ByName != "").ToList()) {
+      entry.ByName = "";
+    }
+    c.Subject = null;
+    this.MessagesErased = messages;
+    var expired = c.Record("conversations.retention-erased", "Osysharp.Conversations");
+    expired.Cause = this.Cause;
+  }
+}
+
+// SECURITY-INVARIANT(erasure-reaches-every-copy): erasing a person's words reaches EVERY copy the kit and its channels
+// keep — originals, canonical copies, renderings, subjects, the files marked about them, contact points, the name each
+// of their entries was signed with, the app's own fields (`PartyKinds.Erase`) and each channel's outbox (`IConversationChannel.EraseCopiesTo`). Failure mode: an erasure
+// that blanks the message and leaves its translated copy, its rendering or the mail that carried it. Guarded by
+// Osysharp.Privacy.Conversations' tests `an_erased_customer_with_no_complaint_leaves_no_trace_at_once` (`Assert.NoTraceOf`, her
+// words and her name) and `the_purge_lifts_the_complaint_on_its_day_and_erases_it_and_her`.
+/// Does an erasure the moment it is recorded.
+public workflow PartyErasing {
+  Tracks    = PartyErasure.State;
+  Autostart = true;
+  Initial   = Erased;
+
+  state Erased {
+    enter {
+      var e = this.Item;
+      if (e.Reach == ErasureReach.Conversation) { e.ExpireConversation(); }
+      else if (e.Reach == ErasureReach.CanonicalCopies) { e.EraseCanonicalCopies(); }
+      else if (e.Reach == ErasureReach.Identity) { e.EraseIdentity(); }
+      else if (e.Reach == ErasureReach.DeskWordsBeside) { e.EraseDeskWordsBeside(); }
+      else { e.EraseWords(); }
+    }
+  }
+}

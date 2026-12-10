@@ -1,0 +1,15 @@
+namespace Osysharp.Conversations;
+
+/// What a page shows for one message: the text the reader should read, and a sentence about what it is (a translation,
+/// and from what) — for a customer, the rendering they were sent; for the desk, the canonical copy of a message in
+/// another language, with the original a click away.
+public class ShownText {
+  public string Text = "";
+  public string Original = "";
+  /// "Translated from Swedish", "Sent in Swedish" — "" when there is nothing to say.
+  public string Note = "";
+  /// The desk: its translation is still being made.
+  public bool Pending;
+  /// The desk: it was not translated, and `MessageLanguageWork.TranslateAgain` may try once the translator is back.
+  public bool CanRetry;
+}

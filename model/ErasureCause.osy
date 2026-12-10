@@ -1,0 +1,13 @@
+namespace Osysharp.Conversations;
+
+/// Why an erasure ran. ⚠ Appended, never inserted: an enum is stored by position.
+public enum ErasureCause {
+  /// The person asked.
+  [Label("On their request")] Request,
+  /// The conversation's period ended.
+  [Label("Its period ended")] PeriodEnded,
+  /// It was kept for legal claims, and that period ended.
+  [Label("Kept for legal claims until its period ended")] ClaimsPeriodEnded,
+  /// They asked earlier; who they are was kept with a conversation for legal claims, and is erased now that it ended.
+  [Label("Kept for legal claims, erased when that ended, as they asked")] AskedWhileKept,
+}

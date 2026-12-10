@@ -1,0 +1,11 @@
+namespace Osysharp.Conversations;
+
+/// What kind of address a contact point is.
+public enum ContactPointKind {
+  [Label("Email")] Email,
+  [Label("Phone")] Phone,
+  /// A browser the platform issued a visitor id to — the widget's anonymous chatter.
+  [Label("Chat visitor")] Visitor,
+  /// A channel's own id for someone (a WhatsApp number's id, a Slack user id).
+  [Label("Handle")] Handle,
+}

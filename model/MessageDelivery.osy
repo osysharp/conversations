@@ -1,0 +1,151 @@
+namespace Osysharp.Conversations;
+
+/// One delivery of a customer-visible message on one channel, to one contact point — the outbox row. A message can go
+/// out on several (shown in the widget AND mailed as the "you have unread replies" follow-up).
+[Authority(Extensible)]
+public entity MessageDelivery {
+  [CreatedAt] DateTime? CreatedAt;
+  [Required] Message Message;
+  [Required, MaxLength(40)] string ChannelKey;
+  /// The contact point it goes to.
+  [Classification(Personal.Contact), MaxLength(255)] string? To;
+  DeliveryState State;                                  // no default — ConversationDelivery owns it
+  DeliveryOutcome? Outcome;
+  /// The channel's id for it (an email's Message-ID) — also registered as a thread key.
+  [MaxLength(255)] string? ExternalId;
+  DateTime? SentAt;
+  DateTime? ReportedAt;
+  /// Why it was held, or why the carrier failed it.
+  [MaxLength(500)] string? Problem;
+  /// The language the party it goes to reads — the rendering of that language is what is sent (`message.TextSentIn`).
+  [MaxLength(35)] string? Language;
+  /// The unread follow-up to this seat (`WebFollowUp`): the one send carries every reply the seat had not read, and a
+  /// continue link. Its message is the newest of them.
+  Participant? FollowUpFor;
+  /// This message went out INSIDE another delivery — a follow-up that carried it — so it was sent when that one was.
+  MessageDelivery? CarriedIn;
+
+  security {
+    // The delivery record is the desk's — a customer reads the conversation, never its plumbing (addresses, carrier ids).
+    deny read when !IsConversationStaff;
+    deny create when !IsConversationStaff;
+    deny update Message;
+    deny update ChannelKey;
+  }
+
+  /// An adapter's delivery-report handler calls this — the carrier delivered, the reader opened, the address bounced.
+  /// Moves the delivery's outcome and nothing else.
+  public static void Report(string channelKey, string externalId, DeliveryOutcome outcome, string? problem = null) {
+    var delivery = MessageDelivery.FirstOrDefault(d => d.ChannelKey == channelKey && d.ExternalId == externalId);
+    if (delivery == null) { return; }
+    delivery.Outcome = outcome;
+    delivery.ReportedAt = DateTime.UtcNow;
+    if (problem != null) { delivery.Problem = problem; }
+  }
+
+  /// The delivery that carried `messageId`, if any.
+  internal static MessageDelivery? ForMessage(List<MessageDelivery> deliveries, Guid messageId) {
+    foreach (var d in deliveries) { if (d.Message.Id == messageId) { return d; } }
+    return null;
+  }
+}
+
+/// Sends each delivery after the commit that wrote it — the shape of the Mail and Sms outboxes, for the same reason: a
+/// reply is written inside somebody's commit, and a carrier must not be called inside it.
+public workflow ConversationDelivery {
+  Tracks    = MessageDelivery.State;
+  Autostart = true;
+  Initial   = Queued;
+
+  /// The message's language work ended (`MessageLanguage`) — its renderings are made, or will not be.
+  event LanguageReady();
+
+  state Queued {
+    enter {
+      // The second lock: whatever wrote this row, only a CUSTOMER-visible message ever leaves.
+      if (this.Item.Message.Visibility != EntryVisibility.Customer) {
+        this.Item.Problem = "Only a customer-visible message is delivered — this one is internal.";
+        goto Held;
+      }
+      // Carried inside a follow-up that has already gone — it is written only after that send.
+      if (this.Item.CarriedIn != null) { goto Sent; }
+      // Its rendering in the customer's language is still being made — wait for it (a quarter of an hour at most).
+      if (this.Item.Message.LanguagePending()) { goto AwaitingLanguage; }
+      if (this.Item.To == null || this.Item.To == "") {
+        this.Item.Problem = $"There is no {this.Item.ChannelKey} address to send this to — add one to the customer.";
+        goto Held;
+      }
+      var channel = ConversationChannels.ForKey(this.Item.ChannelKey);
+      if (channel == null) {
+        this.Item.Problem = $"No channel '{this.Item.ChannelKey}' is set up — name one in app.Conversations.Channels.";
+        goto Held;
+      }
+      if (!channel.IsReady()) {
+        this.Item.Problem = channel.NotReadyReason();
+        goto Held;
+      }
+    }
+    Expire { Within = TimeSpan.Zero; Accrues = false; }
+    on Expire {
+      var delivery = this.Item;
+      var message = delivery.Message;
+      var conversation = message.Conversation;
+      var channel = ConversationChannels.ForKey(delivery.ChannelKey)!;
+      var keys = ConversationThreadKey.Where(k => k.Conversation == conversation && k.ChannelKey == delivery.ChannelKey)
+        .OrderBy(k => k.CreatedAt).Select(k => k.Key).ToList();
+      var answering = Message.Where(m => m.Conversation == conversation && m.Direction == MessageDirection.Inbound
+          && m.ChannelKey == delivery.ChannelKey && m.ExternalId != null)
+        .OrderByDescending(m => m.Sequence).FirstOrDefault();
+      var outbound = new OutboundMessage {
+        // From the endpoint the customer last wrote to ON THIS CHANNEL — not the conversation's reply endpoint, which
+        // is another channel's when the reply goes somewhere new (a chat's "portal" is no address to mail from).
+        To = delivery.To ?? "", From = answering == null ? "" : answering.Endpoint ?? "", Subject = conversation.Subject ?? "",
+        // The text THEY are sent — their rendering, when they read another language.
+        Text = message.TextSentIn(delivery.Language), ThreadKeys = keys, InReplyTo = answering == null ? "" : answering.ExternalId ?? "",
+        ConversationId = conversation.Id, Files = message.FilesOf(),
+        StartsTheThread = !Message.Any(m => m.Conversation == conversation && m.Direction == MessageDirection.Inbound),
+      };
+      // The unread follow-up: every reply the seat has not read and no earlier send carried, and the continue link.
+      List<Message> carried = [];
+      if (delivery.FollowUpFor != null) {
+        var seat = delivery.FollowUpFor!;
+        carried = seat.UnreadToMail(delivery.ChannelKey, delivery);
+        var link = seat.ContinueLinkFor();
+        List<FollowUpReply> replies = [];
+        foreach (var m in carried) {
+          replies.Add(new FollowUpReply { By = m.ByName == "" ? "Support" : m.ByName, At = m.At, Text = m.TextSentIn(delivery.Language) });
+        }
+        outbound.Text = App.Setting<ConversationsSetup>().Copy.FollowUp(replies, link);
+        outbound.ContinueLink = link;
+      }
+      var id = channel.Send(outbound, "delivery-" + delivery.Id.ToString());
+      var now = DateTime.UtcNow;
+      delivery.ExternalId = id;
+      delivery.SentAt = now;
+      delivery.Problem = null;
+      // Each reply the follow-up carried is recorded as delivered on this channel too — so the desk reads it as mailed,
+      // and the next follow-up does not mail it again.
+      foreach (var m in carried) {
+        if (m.Id != message.Id) {
+          new MessageDelivery { Message = m, ChannelKey = delivery.ChannelKey, To = delivery.To, ExternalId = id, SentAt = now,
+                                CarriedIn = delivery };
+        }
+      }
+      // The id it went out under is one the customer's reply will quote — so the reply finds this conversation.
+      if (id != "" && !ConversationThreadKey.Any(k => k.ChannelKey == delivery.ChannelKey && k.Key == id)) {
+        new ConversationThreadKey { Conversation = conversation, ChannelKey = delivery.ChannelKey, Key = id };
+      }
+      goto Sent;
+    }
+  }
+
+  /// Waiting for the customer's rendering — sent the moment it is made, or after a quarter of an hour in the original.
+  state AwaitingLanguage {
+    on LanguageReady { goto Queued; }
+    Expire { Within = TimeSpan.FromMinutes(15); Accrues = false; }
+    on Expire { goto Queued; }
+  }
+
+  terminal success Sent { }
+  terminal cancel Held { }
+}

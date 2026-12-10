@@ -1,0 +1,115 @@
+namespace Osysharp.Conversations;
+
+/// What `Sniff` read.
+public class FileSeen {
+  public AttachmentKind Kind = AttachmentKind.Other;
+  public string ContentType = "application/octet-stream";
+  public string Language = "";
+  public string Lie = "";
+
+  /// What a file IS — its kind, its real type and, for code, its language — read from its bytes. `Lie` is a sentence when
+  /// the name claims something the bytes are not (a `.png` that is no picture), "" otherwise.
+  internal static FileSeen Sniff(string name, byte[] bytes) {
+    var ext = ExtensionOf(name);
+    var magic = MagicType(bytes);
+    if (magic != "") {
+      var kind = magic.StartsWith("image/") ? AttachmentKind.Image
+        : magic == "application/pdf" ? AttachmentKind.Pdf
+        : magic == "application/zip" ? AttachmentKind.Archive : AttachmentKind.Other;
+      // A picture under a picture's name, a PDF under .pdf, a ZIP under any archive-ish name: as named. A name that
+      // claims a DIFFERENT picture or document is a lie only when it claims something shown in the timeline.
+      var claimed = TypeOfExtension(ext);
+      if (claimed.StartsWith("image/") && !magic.StartsWith("image/")) {
+        return new FileSeen { Kind = AttachmentKind.Other, ContentType = magic,
+          Lie = $"{name} is named as a picture, but it is not one — it is {Describe(magic)}. Rename it, or send the picture itself." };
+      }
+      return new FileSeen { Kind = kind, ContentType = magic };
+    }
+    // No signature of a known binary: a picture's name is a lie (every picture we show has one).
+    if (TypeOfExtension(ext).StartsWith("image/")) {
+      return new FileSeen { Kind = AttachmentKind.Other, ContentType = "application/octet-stream",
+        Lie = $"{name} is named as a picture, but it does not contain one. Send the picture itself." };
+    }
+    if (IsText(bytes)) {
+      var language = LanguageOfExtension(ext);
+      return new FileSeen {
+        Kind = language != "" ? AttachmentKind.Code : AttachmentKind.Text,
+        ContentType = language != "" ? "text/x-" + language : (ext == "csv" ? "text/csv" : "text/plain"),
+        Language = language,
+      };
+    }
+    return new FileSeen { Kind = AttachmentKind.Other, ContentType = "application/octet-stream" };
+  }
+
+  /// The type a file's first bytes declare — the signatures of the formats the timeline shows — or "".
+  private static string MagicType(byte[] b) {
+    if (b.Length >= 8 && b[0] == 137 && b[1] == 80 && b[2] == 78 && b[3] == 71) { return "image/png"; }
+    if (b.Length >= 3 && b[0] == 255 && b[1] == 216 && b[2] == 255) { return "image/jpeg"; }
+    if (b.Length >= 6 && b[0] == 71 && b[1] == 73 && b[2] == 70 && b[3] == 56) { return "image/gif"; }
+    if (b.Length >= 12 && b[0] == 82 && b[1] == 73 && b[2] == 70 && b[3] == 70
+        && b[8] == 87 && b[9] == 69 && b[10] == 66 && b[11] == 80) { return "image/webp"; }
+    if (b.Length >= 5 && b[0] == 37 && b[1] == 80 && b[2] == 68 && b[3] == 70 && b[4] == 45) { return "application/pdf"; }
+    if (b.Length >= 4 && b[0] == 80 && b[1] == 75 && (b[2] == 3 || b[2] == 5) && (b[3] == 4 || b[3] == 6)) {
+      return "application/zip";
+    }
+    return "";
+  }
+
+  /// Text: no NUL in the first 8000 bytes, and the whole reads as UTF-8 without a replacement character (U+FFFD).
+  private static bool IsText(byte[] b) {
+    var n = b.Length < 8000 ? b.Length : 8000;
+    for (var i = 0; i < n; i++) { if (b[i] == 0) { return false; } }
+    return !Encoding.UTF8.GetString(b).Contains("�");
+  }
+
+  /// The extension, lower-cased, without its dot — "" for none.
+  private static string ExtensionOf(string name) {
+    var dot = name.LastIndexOf(".");
+    return dot < 0 || dot == name.Length - 1 ? "" : name.Substring(dot + 1).ToLower();
+  }
+
+  private static string TypeOfExtension(string ext) {
+    if (ext == "png") { return "image/png"; }
+    if (ext == "jpg" || ext == "jpeg") { return "image/jpeg"; }
+    if (ext == "gif") { return "image/gif"; }
+    if (ext == "webp") { return "image/webp"; }
+    if (ext == "pdf") { return "application/pdf"; }
+    if (ext == "zip") { return "application/zip"; }
+    return "";
+  }
+
+  internal static string Describe(string type) {
+    if (type.StartsWith("image/")) { return "a " + type.Substring(6).ToUpper() + " picture"; }
+    if (type == "application/pdf") { return "a PDF"; }
+    if (type == "application/zip") { return "a ZIP archive"; }
+    return "a file of another kind";
+  }
+
+  /// The language a source file is coloured as, by its extension — "" for a file that is not code.
+  internal static string LanguageOfExtension(string ext) {
+    if (ext == "cs" || ext == "csx") { return "csharp"; }
+    if (ext == "osy") { return "osysharp"; }
+    if (ext == "ts" || ext == "tsx") { return "typescript"; }
+    if (ext == "js" || ext == "jsx" || ext == "mjs" || ext == "cjs") { return "javascript"; }
+    if (ext == "py") { return "python"; }
+    if (ext == "java") { return "java"; }
+    if (ext == "kt" || ext == "kts") { return "kotlin"; }
+    if (ext == "go") { return "go"; }
+    if (ext == "rs") { return "rust"; }
+    if (ext == "rb") { return "ruby"; }
+    if (ext == "php") { return "php"; }
+    if (ext == "swift") { return "swift"; }
+    if (ext == "c" || ext == "h") { return "c"; }
+    if (ext == "cpp" || ext == "cc" || ext == "hpp") { return "cpp"; }
+    if (ext == "sql") { return "sql"; }
+    if (ext == "sh" || ext == "bash" || ext == "zsh") { return "shell"; }
+    if (ext == "json") { return "json"; }
+    if (ext == "yaml" || ext == "yml") { return "yaml"; }
+    if (ext == "xml" || ext == "csproj" || ext == "props") { return "xml"; }
+    // HTML and SVG are code here: shown as their SOURCE, escaped — never rendered.
+    if (ext == "html" || ext == "htm" || ext == "svg") { return "html"; }
+    if (ext == "css" || ext == "scss") { return "css"; }
+    if (ext == "md") { return "markdown"; }
+    return "";
+  }
+}

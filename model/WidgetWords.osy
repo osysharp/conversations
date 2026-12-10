@@ -1,0 +1,46 @@
+namespace Osysharp.Conversations;
+
+/// What the chat widget says — the app's `ConversationCopy`, in the reader's language. The defaults are the kit's own,
+/// so a widget shows them while the app's words are on their way.
+public class WidgetWords {
+  public string Title = "Chat with us";
+  public string Intro = "Ask us anything — we read every message.";
+  public string NameLabel = "Your name";
+  public string EmailLabel = "Your email";
+  public string Optional = "Optional";
+  public string MessageLabel = "Your message";
+  public string Attach = "Attach files";
+  public string Start = "Start the conversation";
+  public string WriteFirst = "Write a message first.";
+  /// Under the address field, where replies follow by mail; "" where they do not (and then no address is asked for).
+  public string MailNotice = "";
+  public string LauncherLabel = "Chat with us";
+  public string LauncherClose = "Close the chat";
+
+  /// What the widget tells a customer before they start, when the desk mails its chat replies to one who has left — or
+  /// "" when it does not (and the widget then asks for no address).
+  [AllowAnonymous]
+  internal static string MailNoticeNow() {
+    var setup = App.Setting<ConversationsSetup>();
+    if (setup.ContinueByAfter == null || ConversationChannels.Reaching(setup.ContinueOn) == null) { return ""; }
+    return setup.Copy.WidgetMailNotice();
+  }
+
+  /// The widget's words, from the app's copy — one call as the widget opens.
+  [Server, AllowAnonymous]
+  public static WidgetWords Current() {
+    var copy = App.Setting<ConversationsSetup>().Copy;
+    return new WidgetWords {
+      Title = copy.WidgetTitle(), Intro = copy.WidgetIntro(), NameLabel = copy.WidgetNameLabel(),
+      EmailLabel = copy.WidgetEmailLabel(), Optional = copy.WidgetOptional(), MessageLabel = copy.WidgetMessageLabel(),
+      Attach = copy.WidgetAttach(), Start = copy.WidgetStart(), WriteFirst = copy.WidgetWriteFirst(),
+      MailNotice = MailNoticeNow(), LauncherLabel = copy.LauncherLabel(), LauncherClose = copy.LauncherClose(),
+    };
+  }
+
+  /// Where the continue page sends the browser once it is continued.
+  [AllowAnonymous]
+  public static string ChatPagePath() {
+    return App.Setting<ConversationsSetup>().ChatPath;
+  }
+}

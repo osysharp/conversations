@@ -1,0 +1,9 @@
+namespace Osysharp.Conversations;
+
+/// A file going out on a channel with a reply — what an adapter attaches to the mail it sends.
+public class OutboundFile {
+  public string FileName = "";
+  public string ContentType = "";
+  public string ContentId = "";
+  public byte[] Content = [];
+}

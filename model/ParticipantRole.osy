@@ -1,0 +1,10 @@
+namespace Osysharp.Conversations;
+
+// ⚠ Appended, never inserted: an enum is stored by position.
+public enum ParticipantRole {
+  [Label("Customer")] Customer,
+  [Label("Copied")] Cc,
+  [Label("Staff")] Staff,
+  [Label("AI agent")] Ai,
+  [Label("Observer")] Observer,
+}

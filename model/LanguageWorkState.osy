@@ -1,0 +1,10 @@
+namespace Osysharp.Conversations;
+
+// ⚠ Appended, never inserted: an enum is stored by position.
+/// Where one message's language work has got to — driven by `MessageLanguage`, nobody else.
+public enum LanguageWorkState {
+  [Label("Waiting")] Queued,
+  [Label("Done")] Done,
+  [Label("Trying again")] Retrying,
+  [Label("Not translated")] Unavailable,
+}

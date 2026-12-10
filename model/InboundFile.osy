@@ -1,0 +1,11 @@
+namespace Osysharp.Conversations;
+
+/// A file arriving on a channel — plain data, as an adapter hands it over (a mail's attachment).
+public class InboundFile {
+  public string FileName = "";
+  /// The type the channel SAID it is; the kit reads the real one from the bytes.
+  public string ContentType = "";
+  public string ContentId = "";
+  public bool Inline;
+  public byte[] Content = [];
+}

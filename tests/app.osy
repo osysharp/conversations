@@ -2,7 +2,7 @@ app ConversationsKitTests {
   model "model/**/*.osy";
   tests "**/*.test.osy";
   use Osysharp.Identity@0;
-  use Osysharp.Conversations@0;
+  use Osysharp.Conversations@1;
   use Osysharp.Presence@1;
   use Osysharp.Workflow;
   use Osysharp.Memory;

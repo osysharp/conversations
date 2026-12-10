@@ -1,0 +1,126 @@
+namespace Osysharp.Conversations;
+
+using Osysharp.Identity;
+using Osysharp.Workflow;
+using Osysharp.Memory;
+using Osysharp.Storage;
+
+/// One conversation: an ordered timeline of entries between the people in it, across every channel it travelled on.
+///
+/// ⚑ THE APP STATES ITS STAFF'S ACCESS (`partial entity Conversation { security { allow read, create, update when
+///   IsConversationStaff; } }`), so it is `Extensible`; this block grants the customer side, which the kit can state.
+[Authority(Extensible)]
+public entity Conversation {
+  [CreatedBy] Guid? CreatedBy;
+  [Classification(Personal.Content), MaxLength(300)] string? Subject;
+  [Required] DateTime StartedAt;
+  DateTime? LastEntryAt;
+  /// The last time the CUSTOMER wrote — what "waiting on us" and an SLA clock read (the WorkQueues kit's, not this one's).
+  DateTime? LastCustomerEntryAt;
+  /// Where a reply goes by default: the channel of the LAST inbound message ("web", "email") and our endpoint on it.
+  [MaxLength(40)] string ReplyChannel = "web";
+  [MaxLength(255)] string? ReplyEndpoint;
+  /// The visit that opened it from the widget — the bootstrap for its first participant. Stamped by the kit.
+  [MaxLength(64)] string? StartedByVisit;
+  /// The app's own name for it, the one people quote — a ticket number ("1419"). A channel that can carry it (a mail's
+  /// subject, `MailConversationChannel.SubjectReference`) writes it on replies and reads it back as a LAST resort, and
+  /// only ever together with the join check: a reference is guessable and admits nobody by itself (0.8.0).
+  [MaxLength(60)] string? Reference;
+  /// The conversation a message was split off from (`message.SplitOff`) — what a legal hold on that one still reaches. The kit's
+  /// alone: written once, by the split.
+  Conversation? SplitFrom;
+  /// The conversation this one was started BESIDE (`conversation.StartSide`) — a side conversation: mail to somebody
+  /// outside about it (a supplier, a carrier), or a thread inside the team. Written once, by the start; read only by
+  /// staff — the person on the other end of a side conversation never learns the one it is beside.
+  Conversation? SideOf;
+  /// A side conversation set aside as done. The next message in it opens it again.
+  DateTime? SideClosedAt;
+  /// Whether this is a side conversation — readable by whoever reads it, unlike `SideOf`: it says that the desk started
+  /// it beside something, never what. What lets an answer written on the WEB ask for the line on the conversation it is
+  /// beside (`SideAnswerNote`) without the writer ever reading which conversation that is.
+  bool IsSide = false;
+  [ForeignKey(Conversation)] Participant[] Participants;
+  [ForeignKey(Conversation)] ConversationEntry[] Entries;
+
+  security {
+    // A customer reads the conversations they are in…
+    allow read when ConversationAccess.IsCustomer where ConversationAccess.IsCustomerIn(Id);
+    // …opens one from the widget or the portal (its first seat is theirs, below)…
+    allow create when IsAnonymous || IsAuthenticated;
+    // …and moves its clocks by writing in it (the kit's `Reply` stamps them).
+    allow update LastEntryAt, LastCustomerEntryAt, ReplyChannel, ReplyEndpoint
+      when ConversationAccess.IsCustomer where ConversationAccess.IsCustomerIn(Id);
+
+    // A non-staff caller opens a conversation only as its own visit.
+    deny create when !IsConversationStaff && !IsAuthenticator where StartedByVisit != Visitor.Id;
+    deny update StartedByVisit;
+    deny update StartedAt;
+    deny update Subject when !IsConversationStaff;
+    deny update Reference when !IsConversationStaff;
+    // Where it was split from is the split's to say, once — never an app's, and never moved.
+    deny create where SplitFrom != null;
+    deny update SplitFrom;
+    // SECURITY-INVARIANT(a-side-conversation-never-shows-its-parent): the person a side conversation is with is seated in
+    // it alone — never in the conversation it is beside — and never reads which one that is: a mail to a supplier about a
+    // customer's request must not hand the supplier a way to the customer's conversation. The side's start seats only
+    // them, carries none of the parent's reference or thread ids, and this mask keeps the link itself from them.
+    // Guarded by tests/sides.test.osy (the_person_a_side_conversation_is_with_never_sees_the_conversation_it_is_beside).
+    deny read SideOf when !IsConversationStaff;
+    deny create when !IsConversationStaff where SideOf != null;
+    deny update SideOf;
+    deny update SideClosedAt when !IsConversationStaff;
+    deny create when !IsConversationStaff where IsSide;
+    deny update IsSide;
+  }
+
+  /// The conversation an inbound message continues, by its channel's threading, or null.
+  internal static Conversation? Match(IConversationChannel channel, InboundMessage inbound, Party? party) {
+    if (channel.ThreadsNatively()) {
+      var keys = inbound.ThreadKeys;
+      var known = ConversationThreadKey.Where(k => k.ChannelKey == inbound.ChannelKey && keys.Contains(k.Key))
+        .OrderByDescending(k => k.CreatedAt).FirstOrDefault();
+      return known == null ? null : known.Conversation;
+    }
+    // The WINDOW rule, for a channel with no threading of its own (SMS): the latest conversation this party is in on
+    // this channel and endpoint, if it moved within the window. Nobody known: nothing to continue.
+    if (party == null) { return null; }
+    var since = DateTime.UtcNow - App.Setting<ConversationsSetup>().ThreadWindow;
+    var seat = Participant.Where(p => p.Party == party && p.Conversation.ReplyChannel == inbound.ChannelKey
+        && p.Conversation.ReplyEndpoint == inbound.Endpoint && p.Conversation.LastEntryAt != null
+        && p.Conversation.LastEntryAt > since)
+      .OrderByDescending(p => p.Conversation.LastEntryAt).FirstOrDefault();
+    return seat == null ? null : seat.Conversation;
+  }
+
+  /// Is `party` (writing from `from`) in `conversation`'s thread — seated in it, or written to in it (a prior recipient)?
+  /// A thread id alone is not enough: ids leak (a forwarded mail quotes them).
+  // SECURITY-INVARIANT(inbound-joins-only-its-own-thread): an inbound message whose thread ids match a conversation
+  // continues it ONLY when its sender is seated in it or was written to in it. A Message-ID alone admits nobody — ids leak
+  // (a forwarded mail quotes them), and a stranger appended to someone's conversation would read every reply sent to it.
+  // Guarded by tests/channels.test.osy (a_stranger_quoting_a_thread_starts_a_new_conversation; the Cc control,
+  // a_ccd_person_replying_joins_as_cc).
+  [SuppressWarning("cost-unbounded-read")]   // one conversation's inbound messages that copied someone
+  internal bool IsInThread(Party party, string from) {
+    if (Participant.Any(p => p.Conversation == this && p.Party == party && p.LeftAt == null)) { return true; }
+    if (MessageDelivery.Any(d => d.Message.Conversation == this && d.To == from)) { return true; }
+    foreach (var m in Message.Where(m => m.Conversation == this && m.Direction == MessageDirection.Inbound
+                                      && m.AlsoTo != null).ToList()) {
+      foreach (var to in m.AlsoTo!.Split(",")) {
+        if (to.Trim().ToLower() == from) { return true; }
+      }
+    }
+    return false;
+  }
+
+  /// Record that `key` on `channelKey` belongs to `conversation` — unless it is empty or already belongs somewhere.
+  internal void RegisterThreadKey(string channelKey, string key) {
+    if (key == "") { return; }
+    if (ConversationThreadKey.Any(k => k.ChannelKey == channelKey && k.Key == key)) { return; }
+    new ConversationThreadKey { Conversation = this, ChannelKey = channelKey, Key = key };
+  }
+
+  /// Whether a conversation's period already ended — its words are gone, and the purge passes it by.
+  public bool IsExpired() {
+    return PartyErasure.Any(e => e.Conversation == this && e.Reach == ErasureReach.Conversation);
+  }
+}

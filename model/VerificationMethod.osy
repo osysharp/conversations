@@ -1,0 +1,10 @@
+namespace Osysharp.Conversations;
+
+/// How a contact point was PROVEN — only proof flows write it, never an agent's say-so.
+public enum VerificationMethod {
+  [Label("Link")] Link,
+  [Label("Code")] Code,
+  [Label("Signed in")] SignIn,
+  /// Received from it on its channel — weak (a From header can be forged); threads and addresses, never verifies.
+  [Label("Received from")] InboundChannel,
+}

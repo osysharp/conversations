@@ -1,0 +1,5 @@
+namespace Osysharp.Conversations;
+
+/// The one place on a conversation's timeline — `Sequence` is shared by every kind of entry, so a message, a note and
+/// an event written at once take consecutive places.
+Counter EntrySequence = new() { Start = 0 };

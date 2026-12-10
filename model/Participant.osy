@@ -1,0 +1,151 @@
+namespace Osysharp.Conversations;
+
+using Osysharp.Identity;
+
+/// A seat in a conversation — exactly one of a party (someone outside), a staff account, or an AI agent.
+[Unique(Conversation, Party)]
+[Unique(Conversation, Member)]
+[Authority(Extensible)]
+public entity Participant {
+  [Required] Conversation Conversation;
+  /// Someone outside — the customer, or someone copied.
+  Party? Party;
+  /// A staff account.
+  Principal? Member;
+  /// An AI agent, by name.
+  [MaxLength(200)] string? AgentName;
+  [Required] ParticipantRole Role;
+  [Required] DateTime JoinedAt;
+  DateTime? LeftAt;
+  /// Read state: the highest entry `Sequence` this participant has seen. Unread = the customer-visible entries above it.
+  int LastReadSequence;
+  DateTime? LastReadAt;
+  /// The web→mail continuation clock (`WebFollowUp`). `None` until its run starts — the first chat reply that waits on
+  /// this seat starts it — and the run's from then on.
+  FollowUpState FollowUp = FollowUpState.None;
+  /// When this seat's follow-up run was started (`WebFollowUp`): the first chat reply that waited on it. Null while none
+  /// has — and then the seat has no run at all, so a staff seat, and a customer nobody has answered in the chat, cost
+  /// nothing. The kit's alone.
+  DateTime? FollowUpStartedAt;
+
+  invariant (Party != null ? 1 : 0) + (Member != null ? 1 : 0) + (AgentName != null ? 1 : 0) == 1
+    message "A participant is exactly one of a party, a staff account or an AI agent.";
+
+  security {
+    // A customer sees who is in their conversation.
+    allow read when ConversationAccess.IsCustomer where ConversationAccess.IsCustomerIn(Conversation.Id);
+    // A customer seats THEMSELVES — their own party, as the customer — in a conversation they just opened…
+    allow create when ConversationAccess.IsCustomer
+      where Role == ParticipantRole.Customer && Member == null && AgentName == null
+         && (Party.Account == user || Party.CreatedByVisit == Visitor.Id);
+    // …and moves their own read mark.
+    allow update LastReadSequence, LastReadAt when ConversationAccess.IsCustomer where ConversationAccess.IsParty(Party.Id);
+
+    // SECURITY-INVARIANT(a-customer-cannot-seat-themself): seating yourself IS joining (the ember lesson). A non-staff
+    // caller may take a seat only in a conversation THEY opened — its `CreatedBy` (stamped by the platform) or the
+    // visit that started it — never in an existing one somebody else is having. Guarded by tests/security.test.osy
+    // (an_outsider_cannot_join_somebody_elses_conversation, a_visitor_cannot_join_a_conversation_another_visit_started).
+    deny create when !IsConversationStaff && !IsAuthenticator
+      where Conversation.CreatedBy != user.Id && Conversation.StartedByVisit != Visitor.Id;
+    deny update Conversation;
+    deny update Party;
+    deny update Member;
+    deny update AgentName;
+    deny update Role when !IsConversationStaff;
+    deny update FollowUp when !IsConversationStaff;
+    deny update FollowUpStartedAt when !IsConversationStaff;
+    deny create when !IsConversationStaff where FollowUpStartedAt != null;
+  }
+
+  /// The replies `seat` has not read and no send on `channelKey` has carried yet (other than `beside`, the send being
+  /// made now), oldest first — what a follow-up mails.
+  [SuppressWarning("cost-unbounded-read")]   // one seat's unread replies — what the follow-up mails
+  internal List<Message> UnreadToMail(string channelKey, MessageDelivery? beside) {
+    var mark = this.LastReadSequence;
+    var replies = Message.Where(m => m.Conversation == this.Conversation && m.Sequence > mark
+        && m.Visibility == EntryVisibility.Customer && m.Direction == MessageDirection.Outbound)
+      .OrderBy(m => m.Sequence).ToList();
+    List<Message> unread = [];
+    foreach (var m in replies) {
+      var mailed = beside == null
+        ? MessageDelivery.Any(d => d.Message == m && d.ChannelKey == channelKey)
+        : MessageDelivery.Any(d => d.Message == m && d.ChannelKey == channelKey && d.Id != beside!.Id);
+      if (!mailed) { unread.Add(m); }
+    }
+    return unread;
+  }
+
+  /// An absolute continue link for `seat`.
+  internal string ContinueLinkFor() {
+    var path = App.Setting<ConversationsSetup>().ContinuePath;
+    return App.BaseUrl.TrimEnd('/') + path.Replace("{link}", $"{ConversationContinueLink.For(this.Party!)}");
+  }
+
+  /// Take somebody copied off `seat`'s conversation: nothing more is sent to them, and they no longer read it. Only a
+  /// copied seat — never the person the conversation is with. Its timeline says so. Does not commit.
+  public void Uncopy() {
+    if (this.Party == null || this.Role != ParticipantRole.Cc) {
+      throw new ValidationException("Only somebody copied in can be taken off — not the person the conversation is with.");
+    }
+    var who = this.Party!;
+    if (this.LeftAt != null) { throw new ValidationException($"{who.ShownName()} is no longer copied in."); }
+    this.LeftAt = DateTime.UtcNow;
+    this.Conversation.Record("conversations.uncopied", "Osysharp.Conversations", person: who.DisplayName, personParty: who);
+  }
+
+  /// The desk takes somebody copied off. Committed.
+  public static void UncopySeat(Guid seatId) {
+    var seat = Participant.FirstOrDefault(p => p.Id == seatId);
+    if (seat == null) { throw new ValidationException("They were already taken off."); }
+    seat.Uncopy();
+    UnitOfWork.Commit();
+  }
+}
+
+/// Where a seat's reply-by-mail clock stands. `None` until a reply in the chat goes unread; `Pending` while the clock
+/// runs; `Sent` once the follow-up has gone — and a new unread reply starts it again.
+///
+/// ⚑ STARTED BY THE FIRST REPLY THAT WAITS ON THE SEAT, NOT WITH THE SEAT (`ChatFollowUps.AfterReply`). A run per seat from the moment
+///   it was made cost every conversation a run for each staff member, AI agent and customer in it (8 statements each, two
+///   or three a new ticket), and only a customer or a copied person answered in the chat ever needs one. Started,
+///   it begins `Pending`: exactly where `Replied` took a run that had been waiting in `None`.
+public workflow WebFollowUp {
+  Tracks    = Participant.FollowUp;
+  Autostart = false;
+  Initial   = Pending;
+
+  /// A reply was written in the chat that this seat may not have seen. Raised by the kit's `conversation.Send` — code, never a
+  /// browser — and harmless however often: the clock decides what to mail from what is UNREAD when it fires, so a
+  /// spurious raise mails nothing new. (Not gated on `IsConversationStaff`: a package's supplied policy is bound in the
+  /// app's pass and cannot be read in a package workflow's `[Authorize]`.)
+  event Replied();
+
+  state None {
+    on Replied { goto Pending; }
+  }
+
+  state Pending {
+    // From the FIRST unread reply: a second one inside the window does not restart it.
+    Expire { Within = App.Setting<ConversationsSetup>().ContinueByAfter ?? TimeSpan.Zero; Accrues = false; }
+    on Replied { }
+    on Expire {
+      var seat = this.Item;
+      var setup = App.Setting<ConversationsSetup>();
+      var channel = ConversationChannels.Reaching(setup.ContinueOn);
+      // Nothing to send it on, nobody to send it to, or nothing they have not read: no mail.
+      if (setup.ContinueByAfter == null || channel == null || seat.Party == null || seat.LeftAt != null) { goto None; }
+      var unread = seat.UnreadToMail(channel!.Key, null);
+      if (unread.Count == 0) { goto None; }
+      var point = seat.Party!.ReachOn(channel!.Reaches);
+      if (point == null) { goto None; }
+      // ONE delivery, on the newest of them; it carries the rest (`ConversationDelivery`).
+      new MessageDelivery { Message = unread[unread.Count - 1], ChannelKey = channel!.Key, To = point!.Value,
+                            FollowUpFor = seat };
+      goto Sent;
+    }
+  }
+
+  state Sent {
+    on Replied { goto Pending; }
+  }
+}

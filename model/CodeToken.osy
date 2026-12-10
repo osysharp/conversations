@@ -1,0 +1,7 @@
+namespace Osysharp.Conversations;
+
+/// A run of code of one kind.
+public class CodeToken {
+  public string Text = "";
+  public CodeTokenKind Kind = CodeTokenKind.Plain;
+}

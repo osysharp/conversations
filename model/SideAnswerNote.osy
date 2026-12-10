@@ -1,0 +1,41 @@
+namespace Osysharp.Conversations;
+
+/// One answer the other side of a side conversation WROTE ON THE WEB (signed in, not by mail) — what asks the kit's run
+/// to say so on the conversation it is beside. The writer makes it with their message; they read nothing through it, and
+/// it is the run (the system), never them, that touches the other conversation.
+///
+/// SECURITY-INVARIANT(a-web-side-answer-is-noted-by-the-desk-not-the-writer): an answer on the web in a side conversation
+/// is told on the conversation it is beside — a line on its timeline, the side conversation opened again, the app told
+/// (`ConversationEvents.SideAnswered`) — by `SideAnswerNoting`, the kit's run; the writer only makes this row about their
+/// own message, and still reads nothing of the other conversation (`a-side-conversation-never-shows-its-parent`).
+/// Guarded by tests/sides.test.osy `an_answer_on_the_web_is_told_on_the_conversation_beside_by_the_desk_and_the_writer_still_sees_none_of_it`.
+public entity SideAnswerNote {
+  [Required] Message Message;
+  SideAnswerState State;                                  // no default — SideAnswerNoting owns it
+
+  security {
+    // Made by whoever writes the answer — the other side, in their own conversation — or by the desk taking one down.
+    allow create when IsConversationStaff;
+    allow create when ConversationAccess.IsCustomer where ConversationAccess.IsCustomerIn(Message.Conversation.Id);
+    // The plumbing is the desk's to read.
+    allow read when IsConversationStaff;
+    deny update Message;
+  }
+}
+
+/// Says a web answer on the conversation it is beside — as the kit's run, which may read both.
+public workflow SideAnswerNoting {
+  Tracks    = SideAnswerNote.State;
+  Autostart = true;
+  Initial   = Noting;
+
+  state Noting {
+    enter {
+      var m = this.Item.Message;
+      var side = m.Conversation;
+      if (side.SideOf != null && m.ByParty != null) { side.NoteSideAnswer(m.ByParty!); }
+      goto Noted;
+    }
+  }
+  terminal success Noted { }
+}

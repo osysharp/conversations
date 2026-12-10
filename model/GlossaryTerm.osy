@@ -1,0 +1,8 @@
+namespace Osysharp.Conversations;
+
+/// A term a translation keeps as it is — a product name, a brand.
+public class GlossaryTerm {
+  public string Term = "";
+  /// What to write in its place in the other language, or "" to keep `Term` itself.
+  public string Rendering = "";
+}

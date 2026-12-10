@@ -1,0 +1,16 @@
+namespace Osysharp.Conversations;
+
+/// The mark on what an AI wrote: a small sparkle and its words, in the `ConversationAi` colour on its own wash — the
+/// same mark on a draft, a reply, the desk and the customer's page, so it is learned once.
+[Composable]
+public component AiMark(string words) {
+  render {
+    // Never squeezed: on a phone the writer's name gives way (it is cut with an ellipsis), never the mark.
+    Row(gap: 1, align: Align.Center, px: 2, rounded: Radius.Pill, bg: Colors.ConversationAi.Subtle, shrink: 0,
+        label: words) {
+      Icon(Icons.Sparkles, size: 12, color: Colors.ConversationAi);
+      Text(words, color: Colors.ConversationAi, fontSize: FontSize.Caption, fontWeight: FontWeight.Medium,
+           whiteSpace: WhiteSpace.Nowrap);
+    }
+  }
+}

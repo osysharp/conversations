@@ -10,13 +10,13 @@ using ConversationsKitTests;
 
 /// A conversation with Cus: a reply she sees, a note and an AI draft she must not, and a customer-visible event.
 Conversation WithNotes(string subject) {
-  var c = OpenConversation(PartyOf("cus@example.test"), subject);
+  var c = PartyOf("cus@example.test").OpenConversation(subject);
   UnitOfWork.Commit();
-  Post(c, "We've sent a replacement.");
-  Post(c, "She was rude on the phone — be careful.", EntryVisibility.Internal);
-  Post(c, "Draft: apologise and offer 10%.", EntryVisibility.AiInternal, "Triage");
-  Record(c, "desk.solved", "Desk", EntryVisibility.Customer);
-  Record(c, "inbox.assigned", "Desk");
+  c.Send("We've sent a replacement.");
+  c.Send("She was rude on the phone — be careful.", EntryVisibility.Internal);
+  c.Send("Draft: apologise and offer 10%.", EntryVisibility.AiInternal, "Triage");
+  c.Record("desk.solved", "Desk", EntryVisibility.Customer);
+  c.Record("inbox.assigned", "Desk");
   UnitOfWork.Commit();
   return c;
 }
@@ -39,11 +39,11 @@ void a_customer_reads_the_replies_but_never_the_notes() {
 
 [Test(Desk)]
 void a_visitor_reads_the_replies_but_never_the_notes() {
-  runas (new Visitor { Id = "visit-chat" }) { StartConversation("Where is my parcel?", "Parcel"); }
+  runas (new Visitor { Id = "visit-chat" }) { Conversation.Start("Where is my parcel?", "Parcel"); }
   runas (Ada) {
     var c = Conversation.Single(x => x.Subject == "Parcel");
-    Post(c, "It left the warehouse this morning.");
-    Post(c, "Courier is late again.", EntryVisibility.Internal);
+    c.Send("It left the warehouse this morning.");
+    c.Send("Courier is late again.", EntryVisibility.Internal);
     UnitOfWork.Commit();
   }
   runas (new Visitor { Id = "visit-chat" }) {
@@ -72,7 +72,7 @@ void a_customer_of_one_conversation_reads_nothing_of_another() {
 
 [Test(Desk)]
 void a_customer_cannot_write_a_note_or_an_event() {
-  runas (Ada) { OpenConversation(PartyOf("cus@example.test"), "Forgery"); UnitOfWork.Commit(); }
+  runas (Ada) { PartyOf("cus@example.test").OpenConversation("Forgery"); UnitOfWork.Commit(); }
   runas (Cus) {
     var c = Conversation.Single(x => x.Subject == "Forgery");
     var me = PartyOf("cus@example.test");
@@ -87,7 +87,7 @@ void a_customer_cannot_write_a_note_or_an_event() {
       UnitOfWork.Commit();
     });
     // The control: she can write her own customer-visible message.
-    Reply(c, "Just checking in.");
+    c.Reply("Just checking in.");
     UnitOfWork.Commit();
   }
   runas (Ada) { Assert.Equal(1, ConversationEntry.Count(e => e.Conversation.Subject == "Forgery")); }
@@ -97,7 +97,7 @@ void a_customer_cannot_write_a_note_or_an_event() {
 /// words the customer chose ("[Your invoice](https://evil.test)") on the desk's screen.
 [Test(Desk)]
 void a_customer_cannot_write_a_message_the_desk_renders_as_markdown() {
-  runas (Ada) { OpenConversation(PartyOf("cus@example.test"), "Formatted"); UnitOfWork.Commit(); }
+  runas (Ada) { PartyOf("cus@example.test").OpenConversation("Formatted"); UnitOfWork.Commit(); }
   runas (Cus) {
     var c = Conversation.Single(x => x.Subject == "Formatted");
     var me = PartyOf("cus@example.test");
@@ -115,7 +115,7 @@ void a_customer_cannot_write_a_message_the_desk_renders_as_markdown() {
     var c = Conversation.Single(x => x.Subject == "Formatted");
     Assert.Equal(TextFormat.Plain, Message.Single(m => m.Conversation == c).Format);
     // The desk's composer writes markdown.
-    Post(c, "**Refund** on its way.", format: TextFormat.Markdown);
+    c.Send("**Refund** on its way.", format: TextFormat.Markdown);
     UnitOfWork.Commit();
     Assert.Equal(1, Message.Count(m => m.Conversation == c && m.Format == TextFormat.Markdown));
   }
@@ -125,7 +125,7 @@ void a_customer_cannot_write_a_message_the_desk_renders_as_markdown() {
 void a_customer_cannot_post_a_message_as_the_desk() {
   Osysharp.Conversations.Party? dee = null;
   runas (Ada) {
-    OpenConversation(PartyOf("cus@example.test"), "As the desk");
+    PartyOf("cus@example.test").OpenConversation("As the desk");
     UnitOfWork.Commit();
     dee = PartyOf("dee@example.test");
   }
@@ -163,7 +163,7 @@ void an_approved_ai_draft_becomes_a_new_message_and_the_draft_stays_internal() {
   runas (Ada) { WithNotes("Approve"); }
   runas (Ada) {
     var draft = Message.Single(m => m.Text.StartsWith("Draft:"));
-    var sent = ApproveDraft(draft, "Sorry for the trouble — here is 10% off your next order.");
+    var sent = draft.ApproveDraft("Sorry for the trouble — here is 10% off your next order.");
     UnitOfWork.Commit();
     Assert.Equal(EntryVisibility.Customer, sent.Visibility);
     Assert.Equal(draft.Id, sent.ApprovedFrom.Id);
@@ -195,9 +195,9 @@ void an_outsider_cannot_join_somebody_elses_conversation() {
 [Test(Desk)]
 void a_visitor_cannot_join_a_conversation_another_visit_started() {
   Conversation? leaked = null;
-  runas (new Visitor { Id = "visit-owner" }) { leaked = StartConversation("My own question.", "Owned"); }
+  runas (new Visitor { Id = "visit-owner" }) { leaked = Conversation.Start("My own question.", "Owned"); }
   runas (new Visitor { Id = "visit-intruder" }) {
-    var mine = VisitorParty("Mallory");
+    var mine = ConversationParties.OfThisVisit("Mallory");
     UnitOfWork.Commit();
     Assert.Denied(() => {
       new Participant { Conversation = leaked!, Party = mine, Role = ParticipantRole.Customer, JoinedAt = DateTime.UtcNow };
@@ -228,7 +228,7 @@ void a_rendering_of_a_note_is_as_internal_as_the_note() {
 
 [Test(Desk)]
 void nobody_but_the_sign_in_flow_links_a_party_to_an_account() {
-  runas (new Visitor { Id = "visit-claim" }) { StartConversation("Hi, I'm Dee.", "Claim", "Dee?"); }
+  runas (new Visitor { Id = "visit-claim" }) { Conversation.Start("Hi, I'm Dee.", "Claim", "Dee?"); }
   // Not the visitor (claiming an account would open its every conversation to this browser)…
   runas (Cus) {
     Assert.Denied(() => {
@@ -249,7 +249,7 @@ void nobody_but_the_sign_in_flow_links_a_party_to_an_account() {
 [Test(Desk)]
 void a_member_cannot_write_in_a_colleagues_name() {
   runas (Ada) {
-    OpenConversation(PartyOf("cus@example.test"), "Whose words");
+    PartyOf("cus@example.test").OpenConversation("Whose words");
     UnitOfWork.Commit();
   }
   runas (Inbox) {
@@ -263,7 +263,7 @@ void a_member_cannot_write_in_a_colleagues_name() {
       UnitOfWork.Commit();
     });
     // …while the same staff member writes in their own name freely — the refusal is the name, not the write.
-    Post(c, "In my own name.");
+    c.Send("In my own name.");
     UnitOfWork.Commit();
   }
   runas (Ada) {

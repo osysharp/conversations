@@ -1,0 +1,83 @@
+namespace Osysharp.Conversations;
+
+using Osysharp.Ui;
+
+/// A conversation as a DESK reads it — a thread, not a chat: every entry the reader may see at full width, newest
+/// last, so a long reply reads like the mail it often is. The customer's messages and the team's replies are cards
+/// with who wrote them, the channel they travelled on and when; an internal note is TINTED and named "Internal note"
+/// (a customer's page never has one to show — the rules, not this component, see to that); an AI draft is marked;
+/// events are a quiet line between them, said in the reader's language. On the desk, a reply that went out on a channel
+/// says whether it was sent. Marks the conversation read as it shows it. `ConversationTranscript` is the chat-shaped
+/// sibling for a widget. `onSplit`: what pressing `splitLabel` on a message a customer wrote does, with its id — the
+/// app's way to split it off (`message.SplitOff`, and whatever the new conversation is to the app); none: not offered.
+/// `opened`: what the page already asked for the conversation (`ConversationOpening.Read(conversationId, pageSize)`, which also
+/// marks it read) — then the thread asks nothing of its own as it opens, and marks it read only as entries arrive.
+[Composable]
+public component ConversationThread(Guid conversationId, bool desk = true, int pageSize = 100,
+                                    Action<Guid>? onSplit = null, string splitLabel = "Split off…",
+                                    ConversationOpening? opened = null) {
+  int shown = pageSize;
+  live var recent = ConversationEntry.Where(e => e.Conversation.Id == conversationId)
+    .OrderByDescending(e => e.Sequence).Take(shown);
+  // The deliveries of this conversation's replies — staff-only rows, so a customer's page reads none.
+  live var deliveries = MessageDelivery.Where(d => d.Message.Conversation.Id == conversationId);
+  // The files on its messages — one read; a note's files reach only those who may read the note.
+  live var files = MessageAttachment.Where(a => a.Message.Conversation.Id == conversationId);
+  // What its replies were sent as in the customers' languages — one read for the thread.
+  live var renderings = MessageText.Where(r => r.Message.Conversation.Id == conversationId && r.WasDelivered);
+  // How many things its customers wrote — a split is offered only where there is something to split one FROM.
+  live var customerWrote = Message.Count(m => m.Conversation.Id == conversationId && m.Direction == MessageDirection.Inbound
+                                              && m.Visibility == EntryVisibility.Customer);
+
+  // What its events say, for this reader (see `ConversationTranscript`) — handed over by the page when it asked for the
+  // conversation as a whole (`opened`), until "Show earlier" asks for more.
+  List<EventLine> own = [];
+  bool ownLoaded = false;
+  bool earlier = false;
+  on mount {
+    if (opened == null) {
+      own = EventLine.Recent(conversationId, shown);
+      ownLoaded = true;
+    }
+  }
+  live var said = opened != null && !earlier ? opened.Said : own;
+  live var saidLoaded = opened != null && !earlier ? opened.Loaded : ownLoaded;
+
+  action ShowEarlier() {
+    shown = shown + pageSize;
+    own = EventLine.Recent(conversationId, shown);
+    ownLoaded = true;
+    earlier = true;
+  }
+
+  // Seen it — once per entry the reader has not been marked for (see `ConversationTranscript`). Opened by the page, the
+  // mark already stands at the newest place it saw (`opened.Newest`), so only what arrives after it asks again.
+  live var newestShown = recent.Count > 0 && recent.First().Conversation.Id == conversationId
+    && (opened == null || (opened.Loaded && recent.First().Sequence > opened.Newest))
+    ? recent.First().Id.ToString() : "";
+  on change { if (newestShown != "") { Conversation.MarkReadById(conversationId); } }
+
+  render {
+    Stack(gap: 3, w: "100%", label: "Conversation") {
+      if (recent.Count >= shown) {
+        Row(justify: Justify.Center) { Button("Show earlier", onPress: ShowEarlier, tone: Tone.Ghost, size: Size.Sm); }
+      }
+      if (recent.Count == 0) {
+        EmptyState("Nothing written yet", body: "Messages and notes appear here as they are written.");
+      }
+      foreach (var entry in recent.Reverse()) {
+        if (entry is Message message) {
+          ThreadMessage(message, desk, MessageDelivery.ForMessage(deliveries.ToList(), message.Id), MessageAttachment.FilesFor(files.ToList(), message.Id),
+                        customerWrote > 1 ? onSplit : null, splitLabel, MessageText.RenderingsFor(renderings.ToList(), message.Id));
+        } else if (entry is ConversationEvent happened) {
+          // A side conversation started here is drawn AS the side conversation — a card that opens into its thread.
+          if (desk && happened.Kind == "conversations.side-started" && happened.Side != null) {
+            SideConversationCard(happened.Side!.Id);
+          } else if (saidLoaded) {
+            ThreadEvent(happened, EventLine.SentenceFor(said, happened.Id));
+          }
+        }
+      }
+    }
+  }
+}

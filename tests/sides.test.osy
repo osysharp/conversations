@@ -11,12 +11,12 @@ using ConversationsKitTests;
 Guid BrokenOrder() {
   Guid id = Guid.Empty;
   runas (Ada) {
-    var c = OpenConversation(PartyOf("cus@example.test"), "Order 1001 arrived broken");
+    var c = PartyOf("cus@example.test").OpenConversation("Order 1001 arrived broken");
     c.Reference = "1001";
     new ContactPoint { Party = PartyOf("dee@example.test"), Kind = ContactPointKind.Email, Value = "dee@example.test", IsPreferred = true };
     UnitOfWork.Commit();
-    Post(c, "Sorry about that — we are asking the carrier now.");
-    Post(c, "Carrier is Northline; the claim number is CL-99.", EntryVisibility.Internal);
+    c.Send("Sorry about that — we are asking the carrier now.");
+    c.Send("Carrier is Northline; the claim number is CL-99.", EntryVisibility.Internal);
     UnitOfWork.Commit();
     id = c.Id;
   }
@@ -28,7 +28,7 @@ Guid BrokenOrder() {
 List<string> SaidOn(Guid conversationId) {
   List<string> said = [];
   foreach (var e in ConversationEvent.Where(x => x.Conversation.Id == conversationId).OrderBy(x => x.Sequence).ToList()) {
-    said.Add(EventWords(e));
+    said.Add(e.Sentence());
   }
   return said;
 }
@@ -41,7 +41,7 @@ void the_person_a_side_conversation_is_with_never_sees_the_conversation_it_is_be
   var parent = BrokenOrder();
   Guid side = Guid.Empty;
   runas (Ada) {
-    var s = StartSideConversation(Conversation.Single(c => c.Id == parent), "Damaged parcel",
+    var s = Conversation.Single(c => c.Id == parent).StartSide("Damaged parcel",
                                   "Can you check the parcel you delivered on Monday?", PartyOf("dee@example.test"));
     UnitOfWork.Commit();
     DeliverAll();
@@ -82,11 +82,11 @@ void an_answer_by_mail_lands_in_the_side_conversation_and_the_desk_is_told() {
   var parent = BrokenOrder();
   Guid side = Guid.Empty;
   runas (Ada) {
-    side = StartSideConversation(Conversation.Single(c => c.Id == parent), "Damaged parcel", "Can you check it?",
+    side = Conversation.Single(c => c.Id == parent).StartSide("Damaged parcel", "Can you check it?",
                                  PartyOf("dee@example.test")).Id;
     UnitOfWork.Commit();
     DeliverAll();
-    SetSideDoneById(side, true);
+    Conversation.SetSideDoneById(side, true);
   }
   var ours = "";
   runas (Ada) { ours = Carried.Single(x => x.To == "dee@example.test").SentId; }
@@ -99,7 +99,7 @@ void an_answer_by_mail_lands_in_the_side_conversation_and_the_desk_is_told() {
   runas (Ada) {
     Assert.Equal(0, Message.Count(m => m.Conversation.Id == parent && m.Text.StartsWith("Checked")));
     Assert.Contains("Dee answered in the side conversation “Damaged parcel”.", SaidOn(parent));
-    var line = SideConversationsOf(parent).Single();
+    var line = SideConversationLine.Beside(parent).Single();
     Assert.True(line.TheirTurn);
     Assert.False(line.Done);
     Assert.Equal(2, line.Messages);
@@ -115,20 +115,20 @@ void an_answer_on_the_web_is_told_on_the_conversation_beside_by_the_desk_and_the
   var parent = BrokenOrder();
   Guid side = Guid.Empty;
   runas (Ada) {
-    side = StartSideConversation(Conversation.Single(c => c.Id == parent), "Damaged parcel", "Can you check it?",
+    side = Conversation.Single(c => c.Id == parent).StartSide("Damaged parcel", "Can you check it?",
                                  PartyOf("dee@example.test")).Id;
     UnitOfWork.Commit();
     DeliverAll();
-    SetSideDoneById(side, true);
+    Conversation.SetSideDoneById(side, true);
   }
   runas (Dee) {
     Assert.True(Conversation.Single(c => c.Id == side).IsSide);
-    ReplyAsCustomer(side, "Checked on our side — it left the depot intact.");
+    Message.ReplyAsCustomer(side, "Checked on our side — it left the depot intact.");
   }
   Background.Settle();
   runas (Ada) {
     Assert.Contains("Dee answered in the side conversation “Damaged parcel”.", SaidOn(parent));
-    var line = SideConversationsOf(parent).Single();
+    var line = SideConversationLine.Beside(parent).Single();
     Assert.False(line.Done);
     Assert.True(line.TheirTurn);
     Assert.Equal(0, Message.Count(m => m.Conversation.Id == parent && m.Text.StartsWith("Checked")));
@@ -150,13 +150,13 @@ void a_thread_inside_the_team_is_notes_that_go_nowhere() {
   var parent = BrokenOrder();
   Guid side = Guid.Empty;
   runas (Ada) {
-    side = StartSideConversation(Conversation.Single(c => c.Id == parent), "Refund over the limit?", "Can we refund 400 EUR here?").Id;
+    side = Conversation.Single(c => c.Id == parent).StartSide("Refund over the limit?", "Can we refund 400 EUR here?").Id;
     UnitOfWork.Commit();
     DeliverAll();
     Assert.Equal(EntryVisibility.Internal, Message.Single(m => m.Conversation.Id == side).Visibility);
     Assert.Equal(0, MessageDelivery.Count(d => d.Message.Conversation.Id == side));
     Assert.Contains("A thread inside the team was started beside this: “Refund over the limit?”.", SaidOn(parent));
-    Assert.True(SideConversationsOf(parent).Single().InsideTheTeam);
+    Assert.True(SideConversationLine.Beside(parent).Single().InsideTheTeam);
   }
   runas (Cus) { Assert.Equal(0, ConversationEntry.Count(e => e.Conversation.Id == side)); }
 }
@@ -168,20 +168,20 @@ void a_side_conversation_is_refused_with_a_sentence_that_says_why() {
   runas (Ada) {
     var c = Conversation.Single(x => x.Id == parent);
     Assert.Equal("Cus is on this conversation already — write to them here.",
-                 Assert.Throws<ValidationException>(() => StartSideConversation(c, "About it", "Hi", PartyOf("cus@example.test"))).Message);
+                 Assert.Throws<ValidationException>(() => c.StartSide("About it", "Hi", PartyOf("cus@example.test"))).Message);
     Assert.Equal("Give the side conversation a subject — the other side reads it as the mail's subject.",
-                 Assert.Throws<ValidationException>(() => StartSideConversation(c, " ", "Hi", PartyOf("dee@example.test"))).Message);
+                 Assert.Throws<ValidationException>(() => c.StartSide(" ", "Hi", PartyOf("dee@example.test"))).Message);
     Assert.Equal("Eve has no address to mail — give one.",
-                 Assert.Throws<ValidationException>(() => StartSideConversation(c, "About it", "Hi",
+                 Assert.Throws<ValidationException>(() => c.StartSide("About it", "Hi",
                    new ConversationsKitTests.Party { DisplayName = "Eve" })).Message);
-    var side = StartSideConversation(c, "Damaged parcel", "Can you check it?", PartyOf("dee@example.test"));
+    var side = c.StartSide("Damaged parcel", "Can you check it?", PartyOf("dee@example.test"));
     UnitOfWork.Commit();
     Assert.Equal("Start a side conversation from the conversation itself, not from another side conversation.",
-                 Assert.Throws<ValidationException>(() => StartSideConversation(side, "Nested", "Hi")).Message);
+                 Assert.Throws<ValidationException>(() => side.StartSide("Nested", "Hi")).Message);
   }
   // Nobody but the desk starts one.
   runas (Cus) {
-    Assert.Denied(() => StartSideConversationTo(parent, "", "Mine", "Hello"));
+    Assert.Denied(() => Conversation.StartSideTo(parent, "", "Mine", "Hello"));
   }
 }
 
@@ -191,16 +191,16 @@ void a_side_conversation_is_refused_with_a_sentence_that_says_why() {
 void a_bounce_on_a_side_conversation_says_the_mail_did_not_arrive() {
   var parent = BrokenOrder();
   runas (Ada) {
-    StartSideConversation(Conversation.Single(c => c.Id == parent), "Damaged parcel", "Can you check it?", PartyOf("dee@example.test"));
+    Conversation.Single(c => c.Id == parent).StartSide("Damaged parcel", "Can you check it?", PartyOf("dee@example.test"));
     UnitOfWork.Commit();
     DeliverAll();
   }
   runas (Inbox) {
-    DeliveryReport("email", Carried.Single(x => x.To == "dee@example.test").SentId, DeliveryOutcome.Failed,
+    MessageDelivery.Report("email", Carried.Single(x => x.To == "dee@example.test").SentId, DeliveryOutcome.Failed,
                    "The mail bounced: 550 no such user");
     UnitOfWork.Commit();
   }
-  runas (Ada) { Assert.Equal("The mail bounced: 550 no such user", SideConversationsOf(parent).Single().Problem); }
+  runas (Ada) { Assert.Equal("The mail bounced: 550 no such user", SideConversationLine.Beside(parent).Single().Problem); }
 }
 
 /// ON SCREEN — the card on the conversation it is beside, closed and opened (its thread and its composer), wide and on
@@ -209,7 +209,7 @@ void a_bounce_on_a_side_conversation_says_the_mail_did_not_arrive() {
 void a_side_conversation_is_a_card_on_the_timeline_that_opens_into_its_thread() {
   var parent = BrokenOrder();
   runas (Ada) {
-    StartSideConversation(Conversation.Single(c => c.Id == parent), "Damaged parcel",
+    Conversation.Single(c => c.Id == parent).StartSide("Damaged parcel",
                           "Can you check the parcel you delivered on Monday? The customer says the box was crushed.",
                           PartyOf("dee@example.test"));
     UnitOfWork.Commit();

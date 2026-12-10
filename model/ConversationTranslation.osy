@@ -1,0 +1,13 @@
+namespace Osysharp.Conversations;
+
+/// The translator the app registered, when its settings are complete, and what the desk is told when they are not.
+public static class ConversationTranslation {
+  /// What a translator that is not ready says by default, in the reader's language.
+  internal static string NotReady() { return Translate("The translator is not ready — its settings are not complete."); }
+
+  /// The app's translator, when it has one that is ready — else null.
+  public static IConversationTranslator? Ready() {
+    var t = App.Setting<ConversationsSetup>().Translator;
+    return t != null && t.IsReady() ? t : null;
+  }
+}

@@ -13,23 +13,23 @@ using ConversationsKitTests;
 Guid AnsweredWithAi() {
   Guid id = Guid.Empty;
   runas (Ada) {
-    var c = OpenConversation(PartyOf("cus@example.test"), "Refund for order 1001");
+    var c = PartyOf("cus@example.test").OpenConversation("Refund for order 1001");
     UnitOfWork.Commit();
     id = c.Id;
   }
   runas (Cus) {
-    Reply(Conversation.Single(x => x.Id == id), "I sent the lamp back last week. When does the refund arrive?");
+    Conversation.Single(x => x.Id == id).Reply("I sent the lamp back last week. When does the refund arrive?");
     UnitOfWork.Commit();
   }
   runas (Ada) {
     var c = Conversation.Single(x => x.Id == id);
-    var draft = Post(c, "The refund for order 1001 is on its way and reaches your card within five working days.",
+    var draft = c.Send("The refund for order 1001 is on its way and reaches your card within five working days.",
                      EntryVisibility.AiInternal, "Shop assistant");
     UnitOfWork.Commit();
-    ApproveDraft(draft, "Your refund for order 1001 left us today and reaches your card within five working days.");
+    draft.ApproveDraft("Your refund for order 1001 left us today and reaches your card within five working days.");
     UnitOfWork.Commit();
-    Post(c, "Our returns address is on every packing slip.", EntryVisibility.Customer, "Shop assistant");
-    Post(c, "Draft: offer free return shipping next time.", EntryVisibility.AiInternal, "Shop assistant");
+    c.Send("Our returns address is on every packing slip.", EntryVisibility.Customer, "Shop assistant");
+    c.Send("Draft: offer free return shipping next time.", EntryVisibility.AiInternal, "Shop assistant");
     UnitOfWork.Commit();
   }
   return id;

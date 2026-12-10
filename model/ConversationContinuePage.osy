@@ -1,0 +1,8 @@
+namespace Osysharp.Conversations;
+
+using Osysharp.Ui;
+
+[Route("/conversations/continue/{link}")] [Title("Continue the conversation")] [AllowAnonymous] [Render(CSR)]
+public component ConversationContinuePage(ConversationContinueLink link) {
+  render { ConversationFrame() { Card() { ConversationContinue(link); } } }
+}

@@ -1,0 +1,26 @@
+namespace Osysharp.Conversations;
+
+/// One event as its reader reads it — what a timeline shows between its messages.
+public class EventLine {
+  public Guid Id;
+  public string Sentence = "";
+
+  /// The latest `take` events of `conversationId` the reader may read, each said for them — ONE read, in their language.
+  /// What a timeline fetches when it opens. Callable from a public page (the chat widget): which rows answer is decided by
+  /// their own rules, so a visitor gets the events of their own conversation they may see, and nothing else.
+  [Server, AllowAnonymous]
+  public static List<EventLine> Recent(Guid conversationId, int take) {
+    List<EventLine> lines = [];
+    foreach (var happened in ConversationEvent.Where(e => e.Conversation.Id == conversationId)
+        .OrderByDescending(e => e.Sequence).Take(take).ToList()) {
+      lines.Add(new EventLine { Id = happened.Id, Sentence = happened.Sentence() });
+    }
+    return lines;
+  }
+
+  /// The sentence `said` holds for event `id` — "" when it is not among them.
+  internal static string SentenceFor(List<EventLine> said, Guid id) {
+    foreach (var l in said) { if (l.Id == id) { return l.Sentence; } }
+    return "";
+  }
+}

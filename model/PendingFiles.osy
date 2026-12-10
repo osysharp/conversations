@@ -1,0 +1,21 @@
+namespace Osysharp.Conversations;
+
+using Osysharp.Ui;
+
+/// The files waiting to go with a composer's next message — each named, with a way to take it back out.
+[Composable]
+public component PendingFiles(List<PendingFile> files, Action<Guid> onRemove) {
+  render {
+    Row(gap: 2, wrap: Wrapping.Wrap, label: "Files to send") {
+      foreach (var f in files) {
+        Row(gap: 1, align: Align.Center, px: 2, py: 1, rounded: Radius.Pill, borderW: 1, border: Colors.Border,
+            bg: Colors.Surface) {
+          Text(f.Name, fontSize: FontSize.Caption, maxW: "14rem", overflow: Overflow.Hidden,
+               textOverflow: TextOverflow.Ellipsis, whiteSpace: WhiteSpace.Nowrap);
+          Text(ConversationWords.Megabytes(f.Size), color: Colors.TextMuted, fontSize: FontSize.Caption);
+          Button("Remove", onPress: () => onRemove(f.Id), tone: Tone.Ghost, size: Size.Sm);
+        }
+      }
+    }
+  }
+}

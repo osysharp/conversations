@@ -12,14 +12,14 @@ using ConversationsKitTests;
 /// in English (so a Swedish rendering exists) — her words in every place the kit keeps words.
 void AnaEverywhere(string token) {
   runas (Inbox) {
-    ReceiveInbound(new InboundMessage { ChannelKey = "email", Endpoint = "support@desk.test", From = "ana@example.test",
+    ConversationChannels.Receive(new InboundMessage { ChannelKey = "email", Endpoint = "support@desk.test", From = "ana@example.test",
                                         FromName = "Ana Lima", ExternalId = "<a1@example.test>", Subject = "Hej " + token,
                                         Text = "Hej, jag har inte fått min beställning " + token + "." });
     UnitOfWork.Commit();
   }
   Background.Settle();
   runas (Ada) {
-    Post(Conversation.Single(c => c.Subject != null && c.Subject.Contains(token)), "It is on its way.");
+    Conversation.Single(c => c.Subject != null && c.Subject.Contains(token)).Send("It is on its way.");
     UnitOfWork.Commit();
   }
   Background.Settle();
@@ -30,9 +30,9 @@ void a_persons_export_holds_every_message_they_sent_and_were_sent() {
   AnaEverywhere("LLAMA33");
   runas (Ada) {
     var c = Conversation.Single();
-    Post(c, "We also checked with the courier.", EntryVisibility.Internal);
+    c.Send("We also checked with the courier.", EntryVisibility.Internal);
     UnitOfWork.Commit();
-    var export = ExportPartyData(Message.Single(m => m.Text.Contains("LLAMA33")).ByParty!);
+    var export = Message.Single(m => m.Text.Contains("LLAMA33")).ByParty!.ExportData();
     Assert.Equal("Ana Lima", export.Name);
     Assert.Contains("Email: ana@example.test", export.ContactPoints);
     // Her message, and the reply as she received it (in Swedish) — never the note.
@@ -40,6 +40,6 @@ void a_persons_export_holds_every_message_they_sent_and_were_sent() {
     Assert.Equal("sent", export.Messages[0].Direction);
     Assert.Equal("received", export.Messages[1].Direction);
     Assert.Equal("[sv] It is on its way.", export.Messages[1].AsSent);
-    Assert.True(!ExportPartyDataAsJson(Message.Single(m => m.Text.Contains("LLAMA33")).ByParty!).Contains("courier"));
+    Assert.True(!Message.Single(m => m.Text.Contains("LLAMA33")).ByParty!.ExportDataAsJson().Contains("courier"));
   }
 }

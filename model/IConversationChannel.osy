@@ -1,0 +1,31 @@
+namespace Osysharp.Conversations;
+
+/// A way to reach a party. Implement it in an adapter package; name instances in `app.Conversations.Channels`.
+public interface IConversationChannel {
+  /// Stable, and recorded on every message and delivery — "email", "sms". Never renamed.
+  string Key { get; }
+  /// Which kind of contact point it reaches.
+  ContactPointKind Reaches { get; }
+  /// Can it send right now — its credentials and carrier set? A channel that is not ready leaves replies HELD.
+  bool IsReady();
+  /// Send one customer-visible message to one contact point. Answer the channel's id for it — it becomes a thread key,
+  /// so a reply to it continues the conversation. Throw `ExternalServiceException` to be retried; `idempotencyKey` is
+  /// stable per delivery.
+  string Send(OutboundMessage message, string idempotencyKey);
+
+  // ── added with defaults: an adapter that omits them keeps compiling ──
+  /// Does the channel carry its own threading (email headers)? One that does not (SMS) is threaded by the WINDOW rule:
+  /// a message from the same sender to the same endpoint within `ThreadWindow` continues their latest conversation.
+  bool ThreadsNatively() => true;
+  /// Why it is not ready, in a sentence the desk can act on — written on each delivery it leaves held.
+  string NotReadyReason() => $"The '{Key}' channel is not ready — its settings are not complete.";
+  /// A person is being forgotten: erase what THIS channel keeps of what was sent to `to` (an address, a number) — the
+  /// mail or text outbox. Nothing, by default.
+  void EraseCopiesTo(string to) { }
+  /// A message is being erased (the desk's words about somebody being forgotten): erase what THIS channel keeps of the
+  /// one copy it sent, by the id `Send` answered for it. Nothing, by default.
+  void EraseCopyOf(string externalId) { }
+  /// The longest text it carries in one message, or 0 for no limit. A reply longer than this is refused when it is
+  /// WRITTEN, with a sentence — not held later by a carrier that cuts it (an SMS channel answers 1530).
+  int MaxLength() => 0;
+}

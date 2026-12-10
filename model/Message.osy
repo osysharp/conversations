@@ -1,0 +1,351 @@
+namespace Osysharp.Conversations;
+
+using Osysharp.Memory;
+using Osysharp.Storage;
+
+/// Something someone SAID — on a channel, in a direction, with its text.
+[Unique(ChannelKey, ExternalId)]
+[SuppressWarning("UNIQUE_SPANS_HIERARCHY")]   // both columns are Message's own: an event holds null in them, and nulls never collide
+[Authority(Extensible)]
+public entity Message : ConversationEntry {
+  [Required] MessageDirection Direction;
+  /// The channel it travelled on ("web", "email", "sms") and our endpoint on it ("portal", support@acme.com, +46…).
+  [Required, MaxLength(40)] string ChannelKey;
+  [MaxLength(255)] string? Endpoint;
+  /// THE ORIGINAL, as written or received (after at-rest scrubbing only).
+  [Required, Classification(Personal.Content)] string Text;
+  /// How `Text` is shown: plain (everything a customer or a channel sends), or markdown — what the desk's composer writes
+  /// (0.11.0). Only the team writes markdown: a customer's message is never rendered, so a link in it is never dressed
+  /// in words it chose.
+  TextFormat Format = TextFormat.Plain;
+  /// The language it is written in, once detected.
+  [MaxLength(35)] string? Language;
+  /// The copy in the desk's language (`CanonicalLanguage`), REDACTED — what search, memory and analysis read. The
+  /// original when it was already in that language (or no translator is set up), a translation when not. In the app's
+  /// shared corpus, so one search finds a conversation by meaning whatever language it was held in — and only through
+  /// a message the searcher may read, so a customer's search never surfaces a note.
+  [Searchable(Memory), Classification(Personal.Content)] string? CanonicalText;
+  TextSource CanonicalSource = TextSource.Original;
+  /// A customer was sent it in another language (`MessageText`, `WasDelivered`) — what tells a page to ask which.
+  bool Rendered;
+  /// The id it ARRIVED under on its channel — a second delivery of the same id is the same message.
+  [MaxLength(255)] string? ExternalId;
+  /// Everyone else an inbound message was addressed to (comma-separated) — who was in the thread, for the join check.
+  [Classification(Personal.Contact), MaxLength(2000)] string? AlsoTo;
+  /// What the sender's mail client QUOTED under what they wrote — the earlier messages, a signature. Kept, and shown on
+  /// request ("Show quoted text"); `Text` is what they said this time. Null when nothing was quoted (0.8.0).
+  [Classification(Personal.Content)] string? QuotedText;
+  /// The whole message as it ARRIVED (a received mail's .eml), when its channel keeps one — readable exactly where the
+  /// message is, so nothing the customer sent is ever lost to the split above (0.8.0).
+  [Attachment] FileAsset? Original;
+  /// The files it carries (0.8.0).
+  [ForeignKey(Message)] MessageAttachment[] Attachments;
+  /// The message it answers, when known.
+  Message? InReplyTo;
+  /// The AI-internal draft this customer-visible message was approved from.
+  Message? ApprovedFrom;
+  [ForeignKey(Message)] MessageText[] Renderings;
+
+  security {
+    allow read when ConversationAccess.IsCustomer
+      where Visibility == EntryVisibility.Customer && ConversationAccess.IsCustomerIn(Conversation.Id);
+    // A customer writes in their own conversation — inbound, customer-visible, on the web, AS THEMSELVES — and PLAIN.
+    // SECURITY-INVARIANT(customer-text-is-never-rendered): only the team writes markdown, so a link in a customer's
+    // message is never dressed in words they chose. Guarded by tests/security.test.osy
+    // (a_customer_cannot_write_a_message_the_desk_renders_as_markdown).
+    allow create when ConversationAccess.IsCustomer
+      where Direction == MessageDirection.Inbound && Visibility == EntryVisibility.Customer && ChannelKey == "web"
+         && ConversationAccess.IsCustomerIn(Conversation.Id)
+         && ByMember == null && ByAgent == null && Format == TextFormat.Plain
+         && ConversationAccess.IsParty(ByParty.Id);
+
+    // SECURITY-INVARIANT(customer-cannot-forge-internal-entries): a customer never writes as the desk — an outbound
+    // message, or one in another channel's name. Guarded by tests/security.test.osy
+    // (a_customer_cannot_post_a_message_as_the_desk).
+    deny create when !IsConversationStaff where Direction != MessageDirection.Inbound;
+    // The record of what was said: only staff redact; nobody re-labels it.
+    deny update Text when !IsConversationStaff;
+    deny update QuotedText when !IsConversationStaff;
+    deny update Original;
+    deny update CanonicalText when !IsConversationStaff;
+    deny update CanonicalSource;
+    deny update Rendered when !IsConversationStaff;
+    deny update Direction;
+    deny update Format;
+    deny update ChannelKey;
+    deny update ExternalId;
+    deny update AlsoTo;
+    deny update ApprovedFrom;
+  }
+
+  /// Attach files the writer already stored (`File.Create`, or an upload) to their message. Each is checked: what it really
+  /// is, from its bytes, against its name; and the size limits, said as sentences. Only someone who may share a file can
+  /// attach it — the platform refuses anything else at the commit.
+  public List<MessageAttachment> Attach(List<FileAsset> files) {
+    var setup = App.Setting<ConversationsSetup>();
+    List<MessageAttachment> made = [];
+    long total = MessageAttachment.Where(a => a.Message == this).Sum(a => a.Size);
+    foreach (var file in files) {
+      var bytes = File.ReadAllBytes(file);
+      total = total + bytes.Length;
+      MessageAttachment.CheckSize(file.Name, bytes.Length, total, setup);
+      var seen = FileSeen.Sniff(file.Name, bytes);
+      if (seen.Lie != "") { throw new ValidationException(seen.Lie); }
+      made.Add(new MessageAttachment {
+        Message = this, File = file, FileName = file.Name, ContentType = seen.ContentType, Size = bytes.Length,
+        Kind = seen.Kind, Language = seen.Language, Inline = seen.Kind == AttachmentKind.Image,
+      });
+    }
+    return made;
+  }
+
+  /// Store and attach files that ARRIVED on a channel (a mail's attachments). Kept whatever they are — a mail is never
+  /// lost — but a name that lies about what the bytes are is shown as a plain download, under its real type. Size limits
+  /// do not refuse a mail that has already arrived; a file over them is kept as a download.
+  internal List<MessageAttachment> AttachReceived(List<InboundFile> files) {
+    List<MessageAttachment> made = [];
+    foreach (var f in files) {
+      if (f.Content.Length == 0) { continue; }
+      var name = MessageAttachment.SafeName(f.FileName);
+      var seen = FileSeen.Sniff(name, f.Content);
+      var kind = seen.Lie != "" ? AttachmentKind.Other : seen.Kind;
+      var file = File.Create(name, seen.Lie != "" ? "application/octet-stream" : seen.ContentType, f.Content);
+      made.Add(new MessageAttachment {
+        Message = this, File = file, FileName = name,
+        ContentType = seen.Lie != "" ? "application/octet-stream" : seen.ContentType, Size = f.Content.Length,
+        Kind = kind, Language = kind == AttachmentKind.Code ? seen.Language : "",
+        Inline = f.Inline && kind == AttachmentKind.Image, ContentId = f.ContentId,
+      });
+    }
+    return made;
+  }
+
+  /// Queue a customer-visible message for delivery on `channelKey` to every customer and copied party of its
+  /// conversation. Nothing for the web — there the entry is the delivery.
+  [SuppressWarning("cost-unbounded-read")]   // one conversation's seats
+  internal void QueueDeliveries(string channelKey) {
+    if (channelKey == "web" || channelKey == "internal") { return; }
+    var channel = ConversationChannels.ForKey(channelKey);
+    var seats = Participant.Where(p => p.Conversation == this.Conversation && p.LeftAt == null && p.Party != null
+      && (p.Role == ParticipantRole.Customer || p.Role == ParticipantRole.Cc)).ToList();
+    foreach (var seat in seats) {
+      var point = channel == null ? null : seat.Party!.ReachOn(channel.Reaches);
+      new MessageDelivery { Message = this, ChannelKey = channelKey, To = point == null ? null : point.Value,
+                            Language = seat.Party!.Language };
+    }
+  }
+
+  /// A message's files as a channel sends them — read as the delivery runs (the system), in the order they were attached.
+  [SuppressWarning("cost-unbounded-read")]   // one message's files
+  public List<OutboundFile> FilesOf() {
+    List<OutboundFile> files = [];
+    foreach (var a in MessageAttachment.Where(a => a.Message == this).OrderBy(a => a.CreatedAt).ToList()) {
+      files.Add(new OutboundFile { FileName = a.FileName, ContentType = a.ContentType, ContentId = a.ContentId,
+                                   Content = File.ReadAllBytes(a.File) });
+    }
+    return files;
+  }
+
+  /// Delete a message's files and its original — the rows AND the stored bytes (deleting a file deletes every version of
+  /// it). Answers how many files went. For a conversation whose period ended: all of its files go with it.
+  [SuppressWarning("cost-unbounded-read")]   // one message's files, and an erasure must reach every one
+  internal int EraseFilesOf() {
+    var gone = 0;
+    foreach (var a in MessageAttachment.Where(a => a.Message == this).ToList()) {
+      var file = a.File;
+      a.Delete();
+      file.Delete();
+      gone = gone + 1;
+    }
+    return gone + this.EraseOriginal();
+  }
+
+  /// For a person's erasure: the original their message arrived as (it IS their message), and the files on it MARKED about
+  /// them — never a file only because they sent it (Privacy Q7).
+  [SuppressWarning("cost-unbounded-read")]   // one message's files, and an erasure must reach every one
+  internal int EraseFilesAbout(Party party) {
+    var gone = 0;
+    foreach (var a in MessageAttachment.Where(a => a.Message == this && a.About == party).ToList()) {
+      var file = a.File;
+      a.Delete();
+      file.Delete();
+      gone = gone + 1;
+    }
+    return gone + this.EraseOriginal();
+  }
+
+  private int EraseOriginal() {
+    if (this.Original == null) { return 0; }
+    var original = this.Original!;
+    this.Original = null;
+    original.Delete();
+    return 1;
+  }
+
+  /// Send an AI's draft — as written, or as edited — as a NEW customer-visible message that points back at it. The draft
+  /// itself never changes and stays where it was: internal (`entry-visibility-is-immutable`).
+  public Message ApproveDraft(string? editedText = null) {
+    if (this.Visibility != EntryVisibility.AiInternal) {
+      throw new ValidationException("Only an AI's draft is approved — this entry is not one.");
+    }
+    return this.Conversation.Write(editedText ?? this.Text, EntryVisibility.Customer, null, null, null, TextFormat.Plain, this);
+  }
+
+  // ── the components' server side: by id, and committed ──────────────────────────────────────────────────────────────
+  // A page holds a conversation's id (its route, a list row); these take it, do the one thing, and commit — a page
+  // action does not commit on its own.
+
+  /// The desk sends a reply, or a note, from the composer.
+  ///
+  /// ⚑ `[AllowAnonymous]` because the ONE composer serves both sides, so a public chat page reaches it — and a caller who
+  ///   is not staff gets nothing from it: the kit's floor refuses them an outbound message and a note
+  ///   (`customer-cannot-forge-internal-entries`), and the follow-up clock it starts refuses anyone but staff.
+  [Server, AllowAnonymous]
+  public static Message ReplyFromDesk(Guid conversationId, string text, bool note = false, List<Guid>? fileIds = null) {
+    var sent = Conversation.Single(c => c.Id == conversationId).Send(text,
+                    note ? EntryVisibility.Internal : EntryVisibility.Customer, files: MessageAttachment.OwnFiles(fileIds));
+    UnitOfWork.Commit();
+    return sent;
+  }
+
+  /// A customer sends from the widget or the portal.
+  [AllowAnonymous]
+  public static Message ReplyAsCustomer(Guid conversationId, string text, List<Guid>? fileIds = null) {
+    var conversation = Conversation.Single(c => c.Id == conversationId);
+    var sent = conversation.Reply(text, MessageAttachment.OwnFiles(fileIds));
+    UnitOfWork.Commit();
+    App.Setting<ConversationsSetup>().Events.CustomerWrote(conversation, text.Trim(), false);
+    return sent;
+  }
+
+  /// A message just written — in the writer's commit, with no call to anybody: its canonical copy is the redacted
+  /// original (what search reads until a translation replaces it), and, when the app has a translator, its language work
+  /// is queued (`MessageLanguageWork`) to run after the commit, on a clock due at once. A slow translator, or one that is
+  /// down, never slows a message being written or stops it.
+  ///
+  /// ⭐ AND ITS LANGUAGE, WHEN THAT IS SURE WITHOUT ASKING ANYBODY (`DetectLocally` — the offline detector). A customer's
+  ///   message then carries its language IN THIS COMMIT (`conversation.CustomerLanguageOf`), so whatever the app does with it next — a
+  ///   desk opening the ticket and routing it by language — sees it. Only a sure answer: when the detector cannot tell, the
+  ///   language work after the commit asks the model, as before. The PARTY's language is still learnt there, by the app —
+  ///   the writer (a signed-out visitor, say) may not change the party row.
+  ///
+  /// ⚑ NO WORK WHILE THE TRANSLATOR IS NOT READY. Work queued for a translator that cannot run did nothing but end
+  ///   itself as "not translated" — a run per message, 9 statements each. Such a message has no work; the desk is told it
+  ///   was not translated all the same (`MessageText.ShownFor`, `LanguageStatus.Read`), and `Conversation.TranslateAgain` queues it once
+  ///   the translator is back.
+  internal void ApplyLanguage() {
+    var setup = App.Setting<ConversationsSetup>();
+    this.CanonicalText = setup.Redactor.ForAModel(this.Text);
+    this.CanonicalSource = TextSource.Original;
+    if (setup.Translator == null) { return; }
+    if (setup.Translator!.IsReady()) { new MessageLanguageWork { Message = this }; }
+    if (this.Direction != MessageDirection.Inbound) { return; }
+    var sure = setup.Translator!.DetectLocally(this.CanonicalText!);
+    if (sure != "") { this.Language = sure; }
+  }
+
+  /// The language work for `message`, done now: its language, its canonical copy, the customer's language (the first
+  /// time it is known), and — a customer-visible reply — each customer's rendering.
+  internal void DoLanguageWork(IConversationTranslator t) {
+    // Erased while it waited: nothing of theirs is sent anywhere.
+    if (this.CanonicalText == null || this.Text == ConversationWords.Erased()) { return; }
+    var setup = App.Setting<ConversationsSetup>();
+    var redacted = this.CanonicalText!;
+    var language = t.Detect(redacted);
+    this.Language = language == "" ? null : language;
+    if (this.Language != null && !MessageText.SameLanguage(language, setup.CanonicalLanguage)) {
+      this.CanonicalText = t.Translate(redacted, language, setup.CanonicalLanguage, setup.Glossary);
+      this.CanonicalSource = TextSource.Machine;
+    }
+    // The language a customer writes in is the one replies reach them in — set the first time it is known.
+    if (this.Direction == MessageDirection.Inbound && this.ByParty != null && this.Language != null) {
+      var party = this.ByParty!;
+      if (party.Language == null) {
+        party.Language = this.Language;
+        setup.Events.LanguageKnown(this.Conversation, party, this.Language!);
+      }
+    }
+    if (this.Visibility == EntryVisibility.Customer && this.Direction == MessageDirection.Outbound) {
+      this.RenderForCustomers(t);
+    }
+  }
+
+  /// A customer-visible reply: a rendering in every customer's language that is not the reply's own, marked as the text
+  /// they were SENT.
+  [SuppressWarning("cost-unbounded-read")]   // one conversation's seats
+  private void RenderForCustomers(IConversationTranslator t) {
+    var setup = App.Setting<ConversationsSetup>();
+    List<string> done = [];
+    foreach (var seat in Participant.Where(p => p.Conversation == this.Conversation && p.LeftAt == null && p.Party != null
+        && (p.Role == ParticipantRole.Customer || p.Role == ParticipantRole.Cc)).ToList()) {
+      var language = seat.Party!.Language;
+      if (language == null || MessageText.SameLanguage(language, this.Language ?? setup.CanonicalLanguage)) { continue; }
+      if (done.Any(d => MessageText.SameLanguage(d, language))) { continue; }
+      if (MessageText.Any(r => r.Message == this && r.WasDelivered && r.Language == language)) { continue; }
+      done.Add(language!);
+      this.Rendered = true;
+      new MessageText { Message = this, Language = language!, Source = TextSource.Machine, Engine = t.Key, WasDelivered = true,
+                        Text = t.Translate(this.Text, this.Language ?? setup.CanonicalLanguage, language!, setup.Glossary) };
+    }
+  }
+
+  /// Every delivery of `message` that waited for its renderings goes out now — translated or, when that failed, in the
+  /// original: an answer in the desk's language beats none.
+  [SuppressWarning("cost-unbounded-read")]   // one message's deliveries
+  internal void LanguageWorkEnded() {
+    foreach (var d in MessageDelivery.Where(d => d.Message == this && d.State == DeliveryState.AwaitingLanguage).ToList()) {
+      Osysharp.Conversations.ConversationDelivery.RaiseLanguageReady(d);
+    }
+  }
+
+  /// Is `message` still waiting for its language work — queued, or being tried again, for less than a quarter of an hour?
+  /// A delivery waits that long for its rendering, and no longer.
+  internal bool LanguagePending() {
+    var since = DateTime.UtcNow.AddMinutes(-15);
+    return MessageLanguageWork.Any(w => w.Message == this && w.CreatedAt > since
+      && (w.State == LanguageWorkState.Queued || w.State == LanguageWorkState.Retrying));
+  }
+
+  /// The text a customer of `language` was sent for `message` — their rendering, else the original.
+  [SuppressWarning("cost-unbounded-read")]   // one message's renderings — one per language
+  internal string TextSentIn(string? language) {
+    if (language != null) {
+      foreach (var r in MessageText.Where(r => r.Message == this && r.WasDelivered).ToList()) {
+        if (MessageText.SameLanguage(r.Language, language)) { return r.Text; }
+      }
+    }
+    return this.Text;
+  }
+
+  /// Split `message` off into a new conversation of its own — a second question asked in the first one's thread. Its
+  /// writer is the new conversation's customer; the caller takes a staff seat. When the caller commits, the kit's run
+  /// moves the message there — with its files, its renderings and the thread key it arrived under (a reply to that mail
+  /// continues the new conversation) — and everything else stays. Commit the app's own side of it (a ticket, a link) in
+  /// the same commit. `subject`: the new conversation's — the old one's when empty. `record`: each timeline says what
+  /// happened (false when the app writes lines of its own). Refused for anything but what a customer wrote, and for the
+  /// only thing they wrote. Answers the new conversation. Does not commit.
+  public Conversation SplitOff(string subject = "", bool record = true) {
+    var from = this.Conversation;
+    if (this.Visibility != EntryVisibility.Customer || this.Direction != MessageDirection.Inbound || this.ByParty == null) {
+      throw new ValidationException("Only a message a customer wrote can be split off into a conversation of its own.");
+    }
+    var rest = Message.Count(m => m.Conversation == from && m.Id != this.Id && m.Direction == MessageDirection.Inbound
+                                  && m.Visibility == EntryVisibility.Customer);
+    if (rest == 0) {
+      throw new ValidationException("That is the only thing the customer wrote here — there is nothing to split it from.");
+    }
+    var writer = this.ByParty!.Survivor();
+    var now = DateTime.UtcNow;
+    var what = subject.Trim() != "" ? subject.Trim() : (from.Subject ?? "");
+    var into = new Conversation {
+      Subject = what == "" ? null : what, StartedAt = now,
+      ReplyChannel = this.ChannelKey, ReplyEndpoint = this.Endpoint,
+      LastEntryAt = this.At, LastCustomerEntryAt = this.At,
+    };
+    new Participant { Conversation = into, Party = writer, Role = ParticipantRole.Customer, JoinedAt = now };
+    var me = Session.CurrentUser;
+    if (me != null) { new Participant { Conversation = into, Member = me, Role = ParticipantRole.Staff, JoinedAt = now }; }
+    new ConversationSplit { Message = this, From = from, Into = into, At = now, By = me, Record = record };
+    return into;
+  }
+}

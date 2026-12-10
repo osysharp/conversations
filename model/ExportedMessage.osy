@@ -1,0 +1,15 @@
+namespace Osysharp.Conversations;
+
+/// One message in a person's export.
+public class ExportedMessage {
+  public Guid Conversation;
+  public string Subject = "";
+  public DateTime At;
+  public string Channel = "";
+  /// "sent" (by them) or "received" (by them, from the desk).
+  public string Direction = "";
+  public string Text = "";
+  /// The text in the language they were sent it in, when that was not the original.
+  public string? AsSent;
+  public string? Language;
+}

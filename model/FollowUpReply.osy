@@ -1,0 +1,8 @@
+namespace Osysharp.Conversations;
+
+/// One reply a follow-up mail carries — who wrote it, when, and the text the customer is sent (their language's).
+public class FollowUpReply {
+  public string By = "";
+  public DateTime At;
+  public string Text = "";
+}

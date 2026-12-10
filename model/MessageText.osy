@@ -1,0 +1,82 @@
+namespace Osysharp.Conversations;
+
+/// A message in ANOTHER language — what the customer was sent in theirs, or a reading for an agent. As internal as its
+/// message: it is readable exactly where the message is.
+[Unique(Message, Language)]
+[Authority(Extensible)]
+public entity MessageText {
+  [Required] Message Message;
+  [Required, MaxLength(35)] string Language;
+  [Required, Classification(Personal.Content)] string Text;
+  [Required] TextSource Source;
+  /// The provider and model, for a machine translation.
+  [MaxLength(120)] string? Engine;
+  /// THIS is the text the customer actually received — the legal record.
+  bool WasDelivered;
+
+  security {
+    allow read when ConversationAccess.IsCustomer
+      where Message.Visibility == EntryVisibility.Customer && ConversationAccess.IsCustomerIn(Message.Conversation.Id);
+    // A rendering of a note is as internal as the note.
+    deny read when !IsConversationStaff where Message.Visibility != EntryVisibility.Customer;
+    deny create when !IsConversationStaff;
+    deny update Message;
+  }
+
+  /// The renderings of `messageId` in a conversation's list of them.
+  internal static List<MessageText> RenderingsFor(List<MessageText> all, Guid messageId) {
+    return all.Where(r => r.Message.Id == messageId).ToList();
+  }
+
+  /// "sv-SE" and "sv" are one language.
+  internal static bool SameLanguage(string? a, string? b) {
+    if (a == null || b == null) { return false; }
+    var x = a.Trim().ToLower();
+    var y = b.Trim().ToLower();
+    var xi = x.IndexOf("-");
+    var yi = y.IndexOf("-");
+    return (xi < 0 ? x : x.Substring(0, xi)) == (yi < 0 ? y : y.Substring(0, yi));
+  }
+
+  /// What `reader` (the desk, or the customer) is shown for the message `messageId`.
+  [AllowAnonymous]
+  [SuppressWarning("cost-unbounded-read")]   // one message's renderings — one per language
+  public static ShownText ShownFor(Guid messageId, bool desk) {
+    var message = Osysharp.Conversations.Message.Single(m => m.Id == messageId);
+    var setup = App.Setting<ConversationsSetup>();
+    var shown = new ShownText { Text = message.Text, Original = message.Text };
+    if (desk) {
+      // Its language work is still running, or did not happen: the desk reads the original and is told which.
+      var work = MessageLanguageWork.FirstOrDefault(w => w.Message == message);
+      if (work != null && work.State != LanguageWorkState.Done) {
+        shown.Note = work.State == LanguageWorkState.Unavailable
+          ? "Not translated — " + (work.Problem ?? "the translator did not answer.")
+          : "Translating…";
+        shown.Pending = work.State != LanguageWorkState.Unavailable;
+        shown.CanRetry = work.State == LanguageWorkState.Unavailable;
+        return shown;
+      }
+      // No work, and a translator that is not ready: it came while it was not, and was not translated (`message.ApplyLanguage`).
+      if (work == null && setup.Translator != null && !setup.Translator!.IsReady()) {
+        shown.Note = "Not translated — " + setup.Translator!.NotReadyReason();
+        shown.CanRetry = true;
+        return shown;
+      }
+      if (message.Direction == MessageDirection.Inbound && message.Language != null
+          && !SameLanguage(message.Language, setup.CanonicalLanguage) && message.CanonicalText != null) {
+        shown.Text = message.CanonicalText!;
+        shown.Note = $"Translated from {setup.Copy.LanguageName(message.Language!)}";
+      } else if (message.Direction == MessageDirection.Outbound) {
+        var sent = MessageText.Where(r => r.Message == message && r.WasDelivered).Select(r => r.Language).ToList();
+        if (sent.Count > 0) { shown.Note = $"Sent in {string.Join(", ", sent.Select(l => setup.Copy.LanguageName(l)))}"; }
+      }
+      return shown;
+    }
+    var rendering = MessageText.Where(r => r.Message == message && r.WasDelivered).FirstOrDefault();
+    if (rendering != null) {
+      shown.Text = rendering.Text;
+      shown.Note = $"Translated from {setup.Copy.LanguageName(message.Language ?? setup.CanonicalLanguage)}";
+    }
+    return shown;
+  }
+}

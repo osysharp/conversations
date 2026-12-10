@@ -1,0 +1,14 @@
+namespace Osysharp.Conversations;
+
+// CODE IN A CONVERSATION (0.9.0) — the source file a bug is in, attached; a snippet pasted between ``` fences. Shown
+// with line numbers and coloured, never run and never rendered: an HTML or SVG file is shown as its SOURCE.
+//
+// ⚑ THE COLOURING IS A LEXER, NOT A PARSER — and deliberately so. It knows each language's comments, strings, numbers
+//   and keywords, which is what makes code READABLE at a glance; it does not know the grammar, so it can never refuse a
+//   file. A file in a language it does not know is shown plain, with its line numbers — still better than prose.
+//
+// ⚑ IT IS PURE OSY#. The timeline asks the server once per file (`AttachmentPreview.Read`) and receives lines already split into
+//   tokens, so a page paints colours rather than running a lexer per render.
+
+/// What a run of code is, for colouring.
+public enum CodeTokenKind { Plain, Keyword, Type, String, Number, Comment }

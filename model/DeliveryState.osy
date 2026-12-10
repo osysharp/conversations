@@ -1,0 +1,10 @@
+namespace Osysharp.Conversations;
+
+// ⚠ Appended, never inserted: an enum is stored by position.
+/// Where one delivery has got to on its way out — driven by `ConversationDelivery`, nobody else.
+public enum DeliveryState {
+  [Label("Waiting")] Queued,
+  [Label("Sent")] Sent,
+  [Label("Not sent")] Held,
+  [Label("Waiting for its translation")] AwaitingLanguage,
+}

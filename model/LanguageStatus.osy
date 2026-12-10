@@ -1,0 +1,23 @@
+namespace Osysharp.Conversations;
+
+/// Whether the desk can read a conversation in its own language right now.
+public class LanguageStatus {
+  /// The app has a translator and it is not ready — `Reason` says why, in words the desk can act on.
+  public bool Off;
+  public string Reason = "";
+  /// Messages on this conversation that were not translated (the translator failed, or was off when they came).
+  public int Untranslated;
+
+  /// The desk's view of translation on `conversationId`: off (and why), and how many of its messages were not translated —
+  /// their work ended untranslated, or they came while the translator was not ready and so have none. One read; nothing
+  /// at all for an app that translates nothing.
+  public static LanguageStatus Read(Guid conversationId) {
+    var status = new LanguageStatus();
+    var t = App.Setting<ConversationsSetup>().Translator;
+    if (t == null) { return status; }
+    if (!t!.IsReady()) { status.Off = true; status.Reason = t!.NotReadyReason(); }
+    status.Untranslated = Message.Count(m => m.Conversation.Id == conversationId
+      && !MessageLanguageWork.Any(w => w.Message == m && w.State != LanguageWorkState.Unavailable));
+    return status;
+  }
+}

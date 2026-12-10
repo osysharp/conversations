@@ -1,0 +1,38 @@
+namespace Osysharp.Conversations;
+
+/// Who the caller is to a conversation: one of its parties, a customer in it, the holder of its seat.
+public static class ConversationAccess {
+  /// WHO the customer side is — every customer grant in the kit names it in its `when`, so a rule for customers is never
+  /// asked for the team: a signed-out visitor (the widget), a signed-in person who is not staff (the portal), and a member
+  /// of staff who is a party of their own (a teammate who writes in as a customer, with their account on the party).
+  /// ⚑ It must hold for every caller a customer grant's `where` admits, or naming it would take access away — and it
+  /// does, with one deliberate exception: a member of staff whose only tie to a party is THIS browser's visit (they chatted
+  /// in the widget, then signed in as staff). The kit already refuses that tie for the parties staff make
+  /// (`CreatedByVisit` is set to null), because it would hand the agent's own browser a customer's conversations.
+  public policy IsCustomer =>
+    IsAnonymous || IsAuthenticated && (!IsConversationStaff || Osysharp.Conversations.Party.Any(p => p.Account == user));
+
+  /// The caller IS this party: the account linked to it, the browser whose visit made it, or a browser it was continued
+  /// in (a `Visitor` point — only ever the caller's own visit, `visitor-point-is-the-visitors-own`; the continue link adds
+  /// one). Read by every customer grant in the kit — and never by a staff one.
+  public policy IsParty(Guid party) =>
+    Osysharp.Conversations.Party.Any(p => p.Id == party && (p.Account == user || p.CreatedByVisit == Visitor.Id))
+    || ContactPoint.Any(cp => cp.Party.Id == party && cp.Kind == ContactPointKind.Visitor && cp.Value == Visitor.Id);
+
+  /// What an app's own kind of party grants its customers — the caller is this party (`IsParty`), or holds the continue
+  /// link mailed to it (for the one call that link is opened in). Grants are never inherited, so the app says it once:
+  ///   `entity Customer : Party { security { allow read when ConversationAccess.IsCustomer where ConversationAccess.IsCustomerParty(Id); } }`
+  public policy IsCustomerParty(Guid party) => ConversationAccess.IsParty(party) || party == ConversationContinueLink.Row;
+
+  /// The caller is the party in this seat — `IsParty`, asked of a seat, so a page need not read the party to know.
+  public policy IsMySeat(Guid seat) =>
+    Participant.Any(s => s.Id == seat && s.LeftAt == null && s.Party != null
+      && (s.Party.Account == user || s.Party.CreatedByVisit == Visitor.Id
+          || ContactPoint.Any(cp => cp.Party == s.Party && cp.Kind == ContactPointKind.Visitor && cp.Value == Visitor.Id)));
+
+  /// A customer-side caller IN THIS conversation: the party of one of its (present) seats.
+  public policy IsCustomerIn(Guid conversation) =>
+    Participant.Any(p => p.Conversation.Id == conversation && p.LeftAt == null && p.Party != null
+      && (p.Party.Account == user || p.Party.CreatedByVisit == Visitor.Id
+          || ContactPoint.Any(cp => cp.Party == p.Party && cp.Kind == ContactPointKind.Visitor && cp.Value == Visitor.Id)));
+}

@@ -1,0 +1,84 @@
+namespace Osysharp.Conversations;
+
+using Osysharp.Ui;
+using Osysharp.Storage;
+
+/// Write in a conversation. The desk's composer can write a NOTE (`desk: true` shows the switch) — still a rule, not a
+/// toggle: a customer's composer cannot write one whatever it sends. Tells the other side the writer is typing, and
+/// that they stopped, from a one-second clock (nothing is sent per keystroke). `notes: false` hides the switch where
+/// there is nobody to keep a note from (a team's own chat); `label` names the field. `alwaysNote`: every message is a
+/// note (a thread inside the team). `shortcut`: the key that sends — "" for none, where it sits inside a page that has
+/// a composer of its own (a side conversation's card).
+[Composable]
+public component ConversationComposer(Guid conversationId, bool desk = false, string placeholder = "Write a message…",
+                                      bool notes = true, string label = "", bool alwaysNote = false,
+                                      string shortcut = "Mod+Enter") {
+  string draft = "";
+  bool note = false;
+  live var asNote = note || alwaysNote;
+  bool announced = false;
+  int idle = 0;
+  string lastSeen = "";
+  string problem = "";
+  // Files pasted, dropped or picked — kept as the writer's own, going with the next message.
+  List<PendingFile> pending = [];
+
+  action Took(UploadedFile upload) {
+    problem = "";
+    try {
+      var kept = PendingFile.Keep(upload);
+      var next = pending.ToList();
+      next.Add(kept);
+      pending = next;
+    }
+    catch (Exception ex) { problem = ex.Message; }
+  }
+
+  action Untake(Guid id) { pending = pending.Where(p => p.Id != id).ToList(); }
+
+  action Send() {
+    problem = "";
+    if (draft.Trim() == "" && pending.Count == 0) { return; }
+    try {
+      var ids = pending.Select(p => p.Id).ToList();
+      if (desk) { Message.ReplyFromDesk(conversationId, draft, note || alwaysNote, ids); } else { Message.ReplyAsCustomer(conversationId, draft, ids); }
+      draft = "";
+      pending = [];
+      note = false;
+      if (announced) { announced = false; Conversation.SetTypingById(conversationId, false); }
+    }
+    catch (Exception ex) { problem = ex.Message; }
+  }
+
+
+  // Typing, on transitions only: started (a draft appeared), stopped (sent, cleared, or untouched for five ticks).
+  on every (TimeSpan.FromSeconds(1)) {
+    if (draft != lastSeen) { lastSeen = draft; idle = 0; } else { idle = idle + 1; }
+    if (draft.Trim() != "" && !announced && idle == 0) {
+      announced = true;
+      Conversation.SetTypingById(conversationId, true);
+    } else if (announced && (draft.Trim() == "" || idle >= 5)) {
+      announced = false;
+      Conversation.SetTypingById(conversationId, false);
+    }
+  }
+
+  render {
+    // A screenshot pasted into the message box, or a file dropped anywhere on the composer, is attached (`onFile`).
+    Stack(gap: 2, w: "100%", p: 3, rounded: Radius.Lg, border: asNote ? Colors.Warning : Colors.Border,
+          bg: asNote ? Colors.Warning.Subtle : Colors.Elevated, onFile: Took) {
+      TextAreaField(label != "" ? label : desk ? (asNote ? "Note to the team" : "Reply") : "Your message", value: draft, rows: 3,
+                    placeholder: asNote ? "Only your team sees this." : placeholder);
+      if (pending.Count > 0) { PendingFiles(pending, onRemove: Untake); }
+      if (problem != "") { Alert(problem, tone: Tone.Danger); }
+      Row(gap: 2, align: Align.Center, justify: Justify.Between) {
+        Row(gap: 2, align: Align.Center) {
+          if (desk && notes && !alwaysNote) { Switch("Internal note", value: note); }
+          Upload("Attach files", accept: "*/*", privately: true, multiple: true, onUploaded: Took, label: "Attach files",
+                 color: Colors.Primary, fontWeight: FontWeight.Semibold, fontSize: FontSize.Caption, cursor: Cursor.Pointer);
+        }
+        Button(asNote ? "Add note" : "Send", onPress: Send, tone: asNote ? Tone.Warning : Tone.Primary, shortcut: shortcut);
+      }
+    }
+  }
+}

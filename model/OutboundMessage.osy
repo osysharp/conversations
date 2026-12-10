@@ -1,0 +1,39 @@
+namespace Osysharp.Conversations;
+
+//
+// A CHANNEL is a way to reach a party — email, text messages, any other carrier. An adapter package implements
+// `IConversationChannel` (sending) and calls `ConversationChannels.Receive` (receiving) and `MessageDelivery.Report` (what the carrier said);
+// the app names its channels in `app.Conversations = new ConversationsSetup { Channels = [ … ] }`. The web channel — the
+// widget and the portal — is built in: there, the entry existing IS the delivery.
+//
+// ⚑ VERSION 0 IS DELIBERATELY SMALL: four members. Everything a later version adds comes with a default body, so an
+//   adapter written against 0.x keeps compiling.
+
+/// What one outbound message carries to a channel.
+public class OutboundMessage {
+  /// The contact point it goes to — an address, a number.
+  public string To = "";
+  /// Our endpoint — the address or number the conversation arrived on (`Conversation.ReplyEndpoint`), or "" for the
+  /// channel's default.
+  public string From = "";
+  /// The conversation's subject.
+  public string Subject = "";
+  /// The text THE CUSTOMER RECEIVES.
+  public string Text = "";
+  /// This conversation's ids on THIS channel, oldest first (an email's References).
+  public List<string> ThreadKeys = [];
+  /// The id of the inbound message being answered, or "" (an email's In-Reply-To).
+  public string InReplyTo = "";
+  /// The conversation it belongs to — for an adapter that threads by an address of its own (an email's plus-addressed
+  /// Reply-To), so an answer that dropped every thread id still finds its way back.
+  public Guid ConversationId = Guid.Empty;
+  /// For the "you have unread replies" follow-up (`WebFollowUp`): the link that continues the conversation in any
+  /// browser — already in `Text`, and here for an adapter that shows it as a button. "" on an ordinary reply.
+  public string ContinueLink = "";
+  /// The files the reply carries — a screenshot an agent annotated, a fixed file (0.8.0). An adapter that cannot send
+  /// files sends the text, and the files stay on the timeline.
+  public List<OutboundFile> Files = [];
+  /// Nobody has written to us in this conversation yet — the desk is the one starting it (a side conversation, a call
+  /// taken down as an outbound mail): an adapter does not dress it as an answer ("Re: …") (0.19.0).
+  public bool StartsTheThread = false;
+}

@@ -1,0 +1,30 @@
+namespace Osysharp.Conversations;
+
+using Osysharp.Ui;
+
+/// Who else is on a conversation right now — for the desk, the colleagues who have it open (and what they are doing,
+/// so two people do not answer at once); for both sides, whoever is typing.
+[Composable]
+public component ConversationPresenceChip(Guid conversationId, bool desk = false) {
+  live var typing = ConversationTyping.For(conversationId).Listen();
+  live var here = ConversationPresence.For(conversationId).Here;
+  // The customer's side says it is here — a signed-out visitor included, by its visit, which never leaves the server.
+  on mount { if (!desk) { ConversationPresence.For(conversationId).Announce(new ConversationSeat { Activity = "viewing", Customer = true }); } }
+
+  render {
+    Row(gap: 2, align: Align.Center, minH: "1.5rem") {
+      if (desk) { ConversationDeskSeats(conversationId); }
+      if (desk && here.Any(s => s.Customer)) {
+        Row(gap: 1, align: Align.Center) {
+          Lamp(live: true);
+          Text("The customer is here", color: Colors.TextMuted, fontSize: FontSize.Caption);
+        }
+      }
+      if (typing.Count > 0 && typing.Last().Typing && TypingSignal.IsFromOtherSide(typing.Last(), desk, Session.CurrentUser?.Id ?? Guid.Empty)) {
+        Lamp(live: true);
+        Text($"{(typing.Last().Name != "" ? typing.Last().Name : (desk ? "The customer" : "Support"))} is typing…",
+             color: Colors.TextMuted, fontSize: FontSize.Label);
+      }
+    }
+  }
+}

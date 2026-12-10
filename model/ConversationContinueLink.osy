@@ -1,0 +1,21 @@
+namespace Osysharp.Conversations;
+
+//
+// A customer asks in the chat and closes the tab. The desk answers ten minutes later — into a page nobody has open. So
+// a reply written in the chat that the customer has NOT READ after `ContinueByAfter` is mailed to them: every reply
+// they have not read, in one mail, with a link that continues the conversation in any browser. Their answer to that
+// mail lands in the SAME conversation (the mail's id is one of its thread keys), and from then on the desk's replies go
+// by mail — until the customer comes back to the chat.
+//
+// ⚑ ONE MAIL PER BATCH, NEVER ONE PER REPLY. The clock starts at the first reply they have not read and is not
+//   restarted by the next; what the mail carries is decided when it goes; a reply already mailed is never mailed again.
+//   A customer who reads in time gets nothing.
+//
+// ⚑ THE LINK IS SINGLE-USE. It is a `grant` — signed by the platform, good for three days — and the browser that opens
+//   it and says "continue here" becomes the party's (a `Visitor` point of ITS OWN visit, as every visitor point is).
+//   Every continue link to that seat is then taken back, so a forwarded mail opens nothing. Nothing happens on the page
+//   merely opening: a mail scanner that follows the link continues nobody.
+
+/// The link a follow-up mail carries: it makes whichever browser opens it the party it was mailed to — once — and that
+/// browser's chat opens on the conversation that moved last (the one the mail was about).
+public grant ConversationContinueLink for Party { Expires = TimeSpan.FromDays(3); }

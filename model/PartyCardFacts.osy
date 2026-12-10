@@ -1,0 +1,15 @@
+namespace Osysharp.Conversations;
+
+/// What `PartyCard` shows.
+public class PartyCardFacts {
+  public string Name = "";
+  public bool HasAccount;
+  public string MergedInto = "";
+  public List<PartyCardPoint> Points = [];
+  public List<PartyCardSuggestion> Suggestions = [];
+  public List<PartyCardMerge> Merges = [];
+
+  /// The desk's view of a party, by its id — what the card's page calls. A caller that already holds the party's row hands
+  /// it to `party.CardFor` instead, and the party is not read again.
+  public static PartyCardFacts Read(Guid partyId) { return Party.Single(p => p.Id == partyId).CardFor(); }
+}

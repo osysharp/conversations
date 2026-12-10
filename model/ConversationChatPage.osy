@@ -1,0 +1,6 @@
+namespace Osysharp.Conversations;
+
+[Route("/conversations/chat")] [Title("Your conversation")] [AllowAnonymous] [Render(CSR)]
+public component ConversationChatPage() {
+  render { ConversationFrame() { ConversationWidget(); } }
+}

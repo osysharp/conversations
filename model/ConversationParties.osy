@@ -1,0 +1,123 @@
+namespace Osysharp.Conversations;
+
+using Osysharp.Identity;
+
+/// The party a caller, an address or a continue link stands for — found, made or merged. On a class of its own, not on
+/// `Party`, because an app declares its own `Party` deriving from the kit's, and `Party.X` would name the app's.
+public static class ConversationParties {
+  /// Who already holds `value` on a channel of `kind`: the party holding it PROVEN, else the newest party claiming it, or
+  /// null. A merged party resolves to its survivor.
+  internal static Party? KnownBy(ContactPointKind kind, string value) {
+    var proven = ContactPoint.FirstOrDefault(p => p.Kind == kind && p.Value == value && p.VerifiedKey != null);
+    var claimed = proven ?? ContactPoint.Where(p => p.Kind == kind && p.Value == value)
+      .OrderByDescending(p => p.CreatedAt).FirstOrDefault();
+    if (claimed == null) { return null; }
+    return claimed.Party.Survivor();
+  }
+
+  /// Who wrote from `value` on a channel of `kind` — the app's `PartyKinds.Resolve` (the party already holding it, else a
+  /// new one of the app's kind with it as a claim).
+  internal static Party ReachedBy(ContactPointKind kind, string value, string displayName) {
+    return App.Setting<ConversationsSetup>().Parties.Resolve(kind, value, displayName.Trim() == "" ? value : displayName.Trim());
+  }
+
+  // SECURITY-INVARIANT(a-continue-link-works-once): the browser that opens a continue link becomes the party it was mailed
+  // to — a Visitor point of ITS OWN visit (the floor: visitor-point-is-the-visitors-own), on THAT party (the grant's create
+  // rule) — and every continue link to the party is then taken back, so a forwarded or scanned mail opens nothing.
+  // Guarded by tests/continuation.test.osy (the_continue_link_opens_the_conversation_once_and_then_never_again).
+  /// The continue link, pressed: THIS browser becomes the party the link was mailed to — a `Visitor` point of its own
+  /// visit on that party — and every continue link to the party is taken back, so it works once. A link that is not one
+  /// (forged, expired, already used) never gets here: the platform refuses it first.
+  [Server, AllowAnonymous]
+  public static void ContinueHere(ConversationContinueLink link) {
+    var party = link.Row;
+    var visit = Visitor.Id;
+    if (visit == null) {
+      throw new ValidationException("This browser cannot keep a conversation — let it keep cookies for this site and open the link again.");
+    }
+    // Already this party's browser (the one it started in, or one continued before): nothing to add.
+    if (!ConversationAccess.IsParty(party.Id)) {
+      new ContactPoint { Party = party, Kind = ContactPointKind.Visitor, Value = visit! };
+      UnitOfWork.Commit();
+    }
+    ConversationContinueLink.RevokeAll(party);
+  }
+
+  /// The card's "Merge into this one" — `other` is merged into `partyId`'s party.
+  public static void MergeInto(Guid partyId, Guid other) {
+    var merge = Party.Single(p => p.Id == partyId).Merge(Party.Single(p => p.Id == other));
+    if (merge.State == MergeState.Refused) { throw new ValidationException(merge.Problem ?? "That merge was refused."); }
+  }
+
+  /// The party a signed-in account speaks as — the one the sign-in flow linked to it (`LinkSignedInAccount`), as it
+  /// survives a merge — or null.
+  private static Party? OfAccount(Principal account) {
+    var linked = Party.FirstOrDefault(p => p.Account == account);
+    return linked == null ? null : linked.Survivor();
+  }
+
+  /// The caller's party: a signed-in customer's account's party, else the one their visit made (`OfThisVisit`).
+  public static Party Caller(string displayName = "", string? language = null) {
+    var me = Session.CurrentUser;
+    if (me != null) {
+      var mine = OfAccount(me);
+      if (mine != null) { return mine; }
+    }
+    return OfThisVisit(displayName, language);
+  }
+
+  /// The caller's own party in the widget: the one their visit made, one this browser was continued in, or a new one for
+  /// it.
+  [SuppressWarning("cost-unbounded-read")]   // signed out, a caller reads only its own parties — a handful at most
+  public static Party OfThisVisit(string displayName = "", string? language = null) {
+    var visit = Visitor.Id;
+    var mine = Party.FirstOrDefault(p => p.CreatedByVisit == visit && p.MergedInto == null);
+    if (mine != null) { return mine; }
+    // A signed-in customer's own party (the portal's).
+    var me = Session.CurrentUser;
+    if (me != null) {
+      var linked = Party.FirstOrDefault(p => p.Account == me && p.MergedInto == null);
+      if (linked != null) { return linked; }
+    } else {
+      // A browser a continue link was opened in is that party's. Signed out, a caller reads only its own parties, so
+      // this is a handful of rows at most.
+      foreach (var p in Party.Where(p => p.MergedInto == null).ToList()) {
+        if (ConversationAccess.IsParty(p.Id)) { return p; }
+      }
+    }
+    // A signed-in caller with no party yet is named by their account — never by their visit's id.
+    var named = displayName.Trim() == "" && me != null ? me.DisplayName : displayName;
+    var made = App.Setting<ConversationsSetup>().Parties.New(ContactPointKind.Visitor, visit, named);
+    // The language their first message is in — what replies to them are rendered into.
+    if (made.Language == null && language != null) { made.Language = language; }
+    new ContactPoint { Party = made, Kind = ContactPointKind.Visitor, Value = visit };
+    return made;
+  }
+
+  // ── a signed-in account ───────────────────────────────────────────────────────────────────────────────────────────
+
+  /// Link the party whose address an account just proved by signing in. Call it from your sign-in hook — it runs as the
+  /// sign-in flow, the one caller that may write `Party.Account`:
+  ///   `public class DeskEvents : AccountEvents {
+  ///      public override void SignedIn(User account, DateTime at) { ConversationParties.LinkSignedInAccount(account, account.Email, account.EmailVerifiedAt != null); } }`
+  /// An account whose address is not proven links nothing. The party holding that address PROVEN is linked; if none
+  /// does, the account gets a party of its own with the address proven (a claim elsewhere is never enough: it would hand
+  /// whoever typed that address their history, or them yours).
+  public static void LinkSignedInAccount(Principal account, string email, bool emailIsProven) {
+    if (!emailIsProven) { return; }
+    var address = email.Trim().ToLower();
+    if (Party.Any(p => p.Account == account)) { return; }
+    var key = $"{ContactPointKind.Email}:{address}";
+    var proven = ContactPoint.FirstOrDefault(p => p.VerifiedKey == key);
+    if (proven != null) {
+      var party = proven.Party.Survivor();
+      if (party.Account == null) { party.Account = account; }
+      return;
+    }
+    var made = App.Setting<ConversationsSetup>().Parties.New(ContactPointKind.Email, address, account.DisplayName);
+    made.CreatedByVisit = null;
+    made.Account = account;
+    new ContactPoint { Party = made, Kind = ContactPointKind.Email, Value = address, IsPreferred = true,
+                       VerifiedKey = key, VerifiedAt = DateTime.UtcNow, VerifiedBy = VerificationMethod.SignIn };
+  }
+}

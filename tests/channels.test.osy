@@ -17,11 +17,11 @@ InboundResult Mail(string from, string id, string text, string subject = "Help",
   };
   if (answering != null) { inbound.ThreadKeys.Add(answering); }
   if (alsoTo != "") { inbound.AlsoTo.Add(alsoTo); }
-  return ReceiveInbound(inbound);
+  return ConversationChannels.Receive(inbound);
 }
 
 InboundResult Text(string from, string id, string text) {
-  return ReceiveInbound(new InboundMessage {
+  return ConversationChannels.Receive(new InboundMessage {
     ChannelKey = "sms", Endpoint = "+46700000000", From = from, ExternalId = id, Text = text,
   });
 }
@@ -39,7 +39,7 @@ void a_reply_goes_out_on_the_channel_the_customer_last_wrote_on() {
   runas (Ada) {
     var c = Conversation.Single(x => x.Subject == "Help");
     Assert.Equal("email", c.ReplyChannel);
-    Post(c, "We have corrected it — a new invoice is attached.");
+    c.Send("We have corrected it — a new invoice is attached.");
     UnitOfWork.Commit();
     DeliverAll();
   }
@@ -56,7 +56,7 @@ void a_reply_goes_out_on_the_channel_the_customer_last_wrote_on() {
 void a_reply_carries_the_threads_ids_so_the_customers_client_threads_it() {
   runas (Inbox) { Mail("ana@example.test", "<m1@example.test>", "First."); UnitOfWork.Commit(); }
   runas (Ada) {
-    Post(Conversation.Single(x => x.Subject == "Help"), "Answer.");
+    Conversation.Single(x => x.Subject == "Help").Send("Answer.");
     UnitOfWork.Commit();
     DeliverAll();
   }
@@ -70,7 +70,7 @@ void a_reply_carries_the_threads_ids_so_the_customers_client_threads_it() {
 [Test(Desk)]
 void a_mail_answering_our_reply_continues_the_same_conversation() {
   runas (Inbox) { Mail("ana@example.test", "<m1@example.test>", "First."); UnitOfWork.Commit(); }
-  runas (Ada) { Post(Conversation.Single(x => x.Subject == "Help"), "Answer."); UnitOfWork.Commit(); DeliverAll(); }
+  runas (Ada) { Conversation.Single(x => x.Subject == "Help").Send("Answer."); UnitOfWork.Commit(); DeliverAll(); }
   var ours = "";
   runas (Ada) { ours = Carried.Single(x => x.Text == "Answer.").SentId; }
   runas (Inbox) {
@@ -134,7 +134,7 @@ void a_ccd_person_replying_joins_as_cc() {
 void an_auto_reply_is_recorded_and_never_answered() {
   runas (Inbox) { Mail("ana@example.test", "<m1@example.test>", "Question."); UnitOfWork.Commit(); }
   runas (Inbox) {
-    var r = ReceiveInbound(new InboundMessage {
+    var r = ConversationChannels.Receive(new InboundMessage {
       ChannelKey = "email", Endpoint = "support@desk.test", From = "ana@example.test", ExternalId = "<ooo@example.test>",
       Subject = "Out of office", Text = "I am away until Monday.", IsAutomatic = true,
       ThreadKeys = ["<m1@example.test>"],
@@ -155,7 +155,7 @@ void an_automatic_message_from_nobody_we_know_makes_no_party() {
   runas (Inbox) { Mail("ana@example.test", "<m1@example.test>", "Question."); UnitOfWork.Commit(); }
   // A bounce: from the mail system itself, quoting the thread — recorded on the conversation it answers…
   runas (Inbox) {
-    ReceiveInbound(new InboundMessage {
+    ConversationChannels.Receive(new InboundMessage {
       ChannelKey = "email", Endpoint = "support@desk.test", From = "MAILER-DAEMON@mx.example.test",
       ExternalId = "<dsn@mx.example.test>", Subject = "Undelivered Mail", Text = "Delivery failed.", IsAutomatic = true,
       ThreadKeys = ["<m1@example.test>"],
@@ -194,9 +194,9 @@ void a_note_is_never_sent_on_any_channel() {
   runas (Inbox) { Mail("ana@example.test", "<m1@example.test>", "Question."); UnitOfWork.Commit(); }
   runas (Ada) {
     var c = Conversation.Single();
-    Post(c, "Ana is a VIP — answer first.", EntryVisibility.Internal);
+    c.Send("Ana is a VIP — answer first.", EntryVisibility.Internal);
     // …and asking for a channel for a note is refused by name, not quietly ignored.
-    Assert.Throws(() => Post(c, "Also internal.", EntryVisibility.Internal, null, "email"));
+    Assert.Throws(() => c.Send("Also internal.", EntryVisibility.Internal, null, "email"));
     UnitOfWork.Commit();
     DeliverAll();
   }
@@ -211,7 +211,7 @@ void with_no_ready_channel_the_reply_is_held_and_says_why() {
   runas (Inbox) { Text("+46701234567", "sms-1", "Is my table ready?"); UnitOfWork.Commit(); }
   runas (Ada) { new ChannelDown { Channel = "sms" }; UnitOfWork.Commit(); }
   runas (Ada) {
-    Post(Conversation.Single(), "Yes — come in.");
+    Conversation.Single().Send("Yes — come in.");
     UnitOfWork.Commit();
     DeliverAll();
   }
@@ -227,10 +227,10 @@ void with_no_ready_channel_the_reply_is_held_and_says_why() {
 [Test(Desk)]
 void a_delivery_report_moves_the_delivery_and_nothing_else() {
   runas (Inbox) { Mail("ana@example.test", "<m1@example.test>", "Question."); UnitOfWork.Commit(); }
-  runas (Ada) { Post(Conversation.Single(), "Answer."); UnitOfWork.Commit(); DeliverAll(); }
+  runas (Ada) { Conversation.Single().Send("Answer."); UnitOfWork.Commit(); DeliverAll(); }
   var id = "";
   runas (Ada) { id = MessageDelivery.Single().ExternalId!; }
-  runas (Inbox) { DeliveryReport("email", id, DeliveryOutcome.Delivered); UnitOfWork.Commit(); }
+  runas (Inbox) { MessageDelivery.Report("email", id, DeliveryOutcome.Delivered); UnitOfWork.Commit(); }
   runas (Ada) {
     var d = MessageDelivery.Single();
     Assert.Equal(DeliveryOutcome.Delivered, d.Outcome!.Value);

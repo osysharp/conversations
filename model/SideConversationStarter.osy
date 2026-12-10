@@ -1,0 +1,47 @@
+namespace Osysharp.Conversations;
+
+using Osysharp.Ui;
+
+/// Start a side conversation beside `conversationId`: write to somebody outside — their address, and their name when it
+/// is new — or keep it inside the team; a subject and the first message. `onStarted` is handed the new side conversation's
+/// id; `onCancel` closes the form. A dialog body — an app puts it in its own `Dialog`.
+[Composable]
+public component SideConversationStarter(Guid conversationId, Action<Guid> onStarted, Action onCancel, string subject = "") {
+  bool inside = false;
+  string address = "";
+  string name = "";
+  string about = subject;
+  string text = "";
+  bool tried = false;
+  string problem = "";
+  action Start() {
+    problem = "";
+    tried = true;
+    if (about.Trim() == "" || text.Trim() == "" || (!inside && address.Trim() == "")) { return; }
+    try {
+      var id = Conversation.StartSideTo(conversationId, inside ? "" : address, about, text, name);
+      onStarted(id);
+    } catch (Exception ex) { problem = ex.Message; }
+  }
+  render {
+    Stack(gap: 3, label: "Start a side conversation") {
+      Switch("Inside the team — nobody outside is written to", value: inside);
+      if (!inside) {
+        Field("Their address", value: address, placeholder: "orders@supplier.example", type: "email",
+              error: tried && address.Trim() == "" ? "Give the address to write to." : "",
+              hint: "They see only this conversation — never the one it is beside.");
+        Field("Their name", value: name, placeholder: "Optional — as you would greet them");
+      }
+      Field("Subject", value: about, placeholder: "What you are asking about",
+            error: tried && about.Trim() == "" ? "Give it a subject — they read it as the mail's subject." : "");
+      TextAreaField(inside ? "First note" : "Message", value: text, rows: 5,
+                    placeholder: inside ? "What the team should look at." : "What you want to ask them.",
+                    error: tried && text.Trim() == "" ? "Write what you want to ask." : "");
+      if (problem != "") { Alert(problem, tone: Tone.Danger); }
+      Row(gap: 2, justify: Justify.End) {
+        Button("Cancel", onPress: onCancel, tone: Tone.Ghost);
+        Button(inside ? "Start the thread" : "Send it", onPress: Start, tone: Tone.Primary);
+      }
+    }
+  }
+}

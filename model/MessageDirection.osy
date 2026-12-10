@@ -1,0 +1,11 @@
+namespace Osysharp.Conversations;
+
+// ⚠ Appended, never inserted: an enum is stored by position.
+public enum MessageDirection {
+  /// From the customer (or anyone outside) to the team.
+  [Label("Received")] Inbound,
+  /// From the team (a person or an AI) to the customer.
+  [Label("Sent")] Outbound,
+  /// Inside the team — a note.
+  [Label("Note")] Internal,
+}

@@ -1,0 +1,98 @@
+namespace Osysharp.Conversations;
+
+using Osysharp.Storage;
+
+/// A file a message carries.
+[Authority(Extensible)]
+public entity MessageAttachment {
+  [CreatedAt] DateTime? CreatedAt;
+  [Required] Message Message;
+  /// The file. An ATTACHMENT of this row: readable by exactly whoever may read this row, and so the message.
+  [Required, Attachment] FileAsset File;
+  /// The name it came with — shown, and given back on download.
+  [Required, Classification(Personal.Content), MaxLength(255)] string FileName;
+  /// Its REAL type, read from the bytes (`image/png`, `text/x-csharp`, `application/zip`).
+  [Required, MaxLength(100)] string ContentType;
+  long Size;
+  AttachmentKind Kind;
+  /// The language a Code file is coloured as ("csharp", "typescript") — "" for anything else.
+  [MaxLength(40)] string Language = "";
+  /// Shown INSIDE the message — a pasted screenshot, a picture a mail placed in its body — rather than only listed.
+  bool Inline;
+  /// A mail's `cid:` for a picture its HTML placed — what the original refers to it by.
+  [MaxLength(127)] string ContentId = "";
+  /// The person this file is ABOUT — their ID, a letter about them — so their erasure takes it (`attachment.MarkFileAbout`). Set by
+  /// the desk, never inferred: a file is not about somebody because they sent it (Privacy Q7).
+  Party? About;
+
+  security {
+    // A customer reads the files on the customer-visible messages of the conversations they are in…
+    allow read when ConversationAccess.IsCustomer
+      where Message.Visibility == EntryVisibility.Customer && ConversationAccess.IsCustomerIn(Message.Conversation.Id);
+    // …and attaches to their OWN message, written on the web.
+    allow create when ConversationAccess.IsCustomer
+      where Message.Direction == MessageDirection.Inbound && Message.Visibility == EntryVisibility.Customer
+         && Message.ChannelKey == "web" && ConversationAccess.IsCustomerIn(Message.Conversation.Id) && ConversationAccess.IsParty(Message.ByParty.Id);
+
+    // SECURITY-INVARIANT(conversation-internal-stays-internal): a note's files are as internal as the note — whatever an
+    // app grants. Guarded by tests/attachments.test.osy (a_note_s_file_is_never_the_customer_s).
+    deny read when !IsConversationStaff where Message.Visibility != EntryVisibility.Customer;
+    deny create when !IsConversationStaff where Message.Visibility != EntryVisibility.Customer;
+    // Only the desk says whom a file is about — never the person sending it (it decides what their erasure takes).
+    deny create when !IsConversationStaff where About != null;
+    deny update About when !IsConversationStaff;
+    // A file never moves to another message, and is never swapped for another file.
+    deny update Message;
+    deny update File;
+    deny update Kind;
+    deny update ContentType;
+  }
+
+  internal static void CheckSize(string name, long size, long total, ConversationsSetup setup) {
+    if (size > setup.MaxFileBytes) {
+      throw new ValidationException($"{name} is {ConversationWords.Megabytes(size)}, and a file may be at most {ConversationWords.Megabytes(setup.MaxFileBytes)}. "
+        + "Send a smaller one — a cropped screenshot, or the part of the log that matters.");
+    }
+    if (total > setup.MaxMessageBytes) {
+      throw new ValidationException($"These files come to {ConversationWords.Megabytes(total)}, and one message may carry at most "
+        + $"{ConversationWords.Megabytes(setup.MaxMessageBytes)}. Send some of them in a second message.");
+    }
+  }
+
+  /// A file name safe to store and give back: no path, no control characters, at most 255 characters.
+  internal static string SafeName(string name) {
+    var n = name.Replace("\\", "/");
+    var slash = n.LastIndexOf("/");
+    if (slash >= 0) { n = n.Substring(slash + 1); }
+    n = Regex.Replace(n, "[\\x00-\\x1F\\x7F\"<>|:*?]", "_").Trim();
+    if (n == "" || n == "." || n == "..") { n = "attachment"; }
+    return n.Length > 255 ? n.Substring(n.Length - 255) : n;
+  }
+
+  /// The caller's files among `ids`, in the order given — what a composer sends. An id the caller cannot read is not
+  /// there to send, so it is simply absent; attaching one they can read but not share is refused at the commit.
+  public static List<FileAsset> OwnFiles(List<Guid>? ids) {
+    List<FileAsset> files = [];
+    if (ids == null) { return files; }
+    foreach (var id in ids) {
+      var file = FileAsset.FirstOrDefault(f => f.Id == id);
+      if (file != null) { files.Add(file); }
+    }
+    return files;
+  }
+
+  /// Mark a file as ABOUT a person — their ID, their medical letter, a photo of them — so their erasure takes it. A file is
+  /// never erased with a person because they sent it; somebody on the desk says it is about them. `party` null: about
+  /// nobody in particular.
+  public void MarkFileAbout(Party? party) {
+    this.About = party == null ? null : party!.Survivor();
+    UnitOfWork.Commit();
+  }
+
+  /// The files of `messageId` among `files` (a thread's one read of them), in the order they were attached.
+  internal static List<MessageAttachment> FilesFor(List<MessageAttachment> files, Guid messageId) {
+    List<MessageAttachment> mine = [];
+    foreach (var f in files) { if (f.Message.Id == messageId) { mine.Add(f); } }
+    return mine;
+  }
+}

@@ -1,0 +1,131 @@
+namespace Osysharp.Conversations;
+
+using Osysharp.Identity;
+using Osysharp.Workflow;
+using Osysharp.Memory;
+using Osysharp.Storage;
+
+partial entity Conversation {
+  // Who is copied in, and the side conversations started beside it.
+
+  /// Copy `party` in on `conversation`: from now on every customer-visible reply on its channel goes to them too, and they
+  /// read it where the customer does. Somebody copied and taken off before is copied again. Refused for the person the
+  /// conversation is with, and for somebody already on it. Its timeline says so (internal). Does not commit.
+  public Participant CopyIn(Party party) {
+    var who = party.Survivor();
+    var seat = Participant.FirstOrDefault(p => p.Conversation == this && p.Party == who);
+    if (seat != null && seat.LeftAt == null) {
+      if (seat.Role == ParticipantRole.Customer) {
+        throw new ValidationException($"{who.ShownName()} is who this conversation is with — every reply goes to them already.");
+      }
+      throw new ValidationException($"{who.ShownName()} is already copied in.");
+    }
+    if (seat == null) {
+      seat = new Participant { Conversation = this, Party = who, Role = ParticipantRole.Cc, JoinedAt = DateTime.UtcNow };
+    } else {
+      seat.LeftAt = null;
+    }
+    this.Record("conversations.copied", "Osysharp.Conversations", person: who.DisplayName, personParty: who);
+    return seat;
+  }
+
+  // ── the desk's hands on them: by id, and committed ─────────────────────────────────────────────────────────────────
+
+  /// The desk copies somebody in by their address — the party already reached there, else a new one of the app's kind
+  /// (`PartyKinds.Resolve`). Committed; refused with the sentence that says why.
+  public static void CopyInByAddress(Guid conversationId, string address, string name = "") {
+    var a = address.Trim().ToLower();
+    var at = a.IndexOf("@");
+    if (at < 1 || at == a.Length - 1 || a.Contains(" ")) {
+      throw new ValidationException("Give the address to copy in — like ana@example.com.");
+    }
+    Conversation.Single(c => c.Id == conversationId).CopyIn(ConversationParties.ReachedBy(ContactPointKind.Email, a, name));
+    UnitOfWork.Commit();
+  }
+
+  /// Start a side conversation beside `parent`: with `with` — somebody outside, mailed `text` under `subject` — or, with
+  /// no one, a thread inside the team, `text` its first note. The caller takes a staff seat; `with` the seat of the person
+  /// it is with. `parent`'s timeline says so (internal), and the side conversation is answered. Committed — its seats are
+  /// what its first message is delivered by.
+  public Conversation StartSide(string subject, string text, Party? with = null,
+                                            List<FileAsset>? files = null) {
+    var about = subject.Trim();
+    var said = text.Trim();
+    if (this.SideOf != null) {
+      throw new ValidationException("Start a side conversation from the conversation itself, not from another side conversation.");
+    }
+    if (about == "") { throw new ValidationException("Give the side conversation a subject — the other side reads it as the mail's subject."); }
+    if (said == "" && (files == null || files.Count == 0)) {
+      throw new ValidationException("Write what you want to ask — a side conversation starts with a message.");
+    }
+    Party? other = with == null ? null : with!.Survivor();
+    if (other != null) {
+      if (Participant.Any(p => p.Conversation == this && p.Party == other && p.LeftAt == null)) {
+        throw new ValidationException($"{other!.ShownName()} is on this conversation already — write to them here.");
+      }
+      if (other!.ReachOn(ContactPointKind.Email) == null) {
+        throw new ValidationException($"{other!.ShownName()} has no address to mail — give one.");
+      }
+    }
+    var now = DateTime.UtcNow;
+    var side = new Conversation {
+      Subject = about, StartedAt = now, SideOf = this, IsSide = true, ReplyChannel = other == null ? "web" : "email",
+    };
+    var me = Session.CurrentUser;
+    if (me != null) { new Participant { Conversation = side, Member = me, Role = ParticipantRole.Staff, JoinedAt = now }; }
+    // SECURITY-INVARIANT(a-side-conversation-never-shows-its-parent): the person it is with is seated HERE, and only here.
+    if (other != null) { new Participant { Conversation = side, Party = other!, Role = ParticipantRole.Customer, JoinedAt = now }; }
+    this.Record("conversations.side-started", "Osysharp.Conversations", person: other == null ? "" : other!.DisplayName,
+           personParty: other, side: side).Detail = about;
+    // The seats first: the first message is delivered to whoever is seated when it is written.
+    UnitOfWork.Commit();
+    side.Send(said, other == null ? EntryVisibility.Internal : EntryVisibility.Customer,
+         channelKey: other == null ? null : "email", files: files);
+    return side;
+  }
+
+  /// The other side answered in `side` (by mail, or on the web): it is open again, the conversation it is beside says so —
+  /// for the desk — and the app is told (`ConversationEvents.SideAnswered`). One place for both, so a web answer and a
+  /// mailed one read the same on the desk.
+  internal void NoteSideAnswer(Party by) {
+    this.SideClosedAt = null;
+    var told = this.SideOf!.Record("conversations.side-replied", "Osysharp.Conversations", person: by.DisplayName,
+                      personParty: by, side: this);
+    told.Detail = this.Subject ?? "";
+    App.Setting<ConversationsSetup>().Events.SideAnswered(this);
+  }
+
+  /// Set a side conversation aside as done — or bring it back. The next message in it brings it back by itself.
+  internal void SetSideDone(bool done) {
+    if (this.SideOf == null) { throw new ValidationException("Only a side conversation is set aside — this is a conversation of its own."); }
+    this.SideClosedAt = done ? DateTime.UtcNow : null;
+  }
+
+  // ── the desk's hands on them: by id, and committed ─────────────────────────────────────────────────────────────────
+
+  /// The desk starts a side conversation beside `parentId` — with somebody outside, at `address` (the party already
+  /// reached there, else a new one of the app's kind), or inside the team when `address` is empty. Answers its id.
+  /// Committed.
+  public static Guid StartSideTo(Guid parentId, string address, string subject, string text, string name = "",
+                                      List<Guid>? fileIds = null) {
+    var parent = Conversation.Single(c => c.Id == parentId);
+    Party? with = null;
+    var a = address.Trim().ToLower();
+    if (a != "") {
+      var at = a.IndexOf("@");
+      if (at < 1 || at == a.Length - 1 || a.Contains(" ")) {
+        throw new ValidationException("Give the address to write to — like orders@supplier.example.");
+      }
+      with = ConversationParties.ReachedBy(ContactPointKind.Email, a, name);
+    }
+    var side = parent.StartSide(subject, text, with, MessageAttachment.OwnFiles(fileIds));
+    UnitOfWork.Commit();
+    return side.Id;
+  }
+
+  /// The desk sets a side conversation aside as done, or brings it back. Committed.
+  public static void SetSideDoneById(Guid sideId, bool done) {
+    Conversation.Single(c => c.Id == sideId).SetSideDone(done);
+    UnitOfWork.Commit();
+  }
+}

@@ -1,0 +1,65 @@
+namespace Osysharp.Conversations;
+
+/// One side conversation, as the conversation it is beside lists it.
+public class SideConversationLine {
+  public Guid Id;
+  public string Subject = "";
+  /// Who it is with — "" for a thread inside the team.
+  public string With = "";
+  /// …and where they are mailed.
+  public string Address = "";
+  public bool InsideTheTeam;
+  public int Messages;
+  public DateTime? StartedAt;
+  public DateTime? LastAt;
+  /// The other side wrote last — the desk owes them an answer.
+  public bool TheirTurn;
+  /// The newest message, its first line.
+  public string Last = "";
+  public string LastBy = "";
+  /// Set aside as done.
+  public bool Done;
+  /// What went wrong delivering the newest message the desk sent — a bounce, an address that cannot be mailed. "" when
+  /// nothing did.
+  public string Problem = "";
+
+  /// The side conversations beside `parentId`, newest first — one read of them, their seats, their newest messages and
+  /// their deliveries. What a desk lists beside a conversation, and what each line of its timeline opens.
+  public static List<SideConversationLine> Beside(Guid parentId) {
+    List<SideConversationLine> lines = [];
+    var sides = Conversation.Where(c => c.SideOf != null && c.SideOf.Id == parentId).OrderByDescending(c => c.StartedAt)
+      .Take(50).ToList();
+    foreach (var s in sides) { lines.Add(OfSide(s)); }
+    return lines;
+  }
+
+  /// One side conversation as a line — `Beside`'s, for one.
+  public static SideConversationLine Read(Guid sideId) {
+    var s = Conversation.FirstOrDefault(c => c.Id == sideId && c.SideOf != null);
+    if (s == null) { return new SideConversationLine(); }
+    return OfSide(s!);
+  }
+
+  private static SideConversationLine OfSide(Conversation s) {
+    var seat = Participant.Where(p => p.Conversation == s && p.Party != null && p.Role == ParticipantRole.Customer)
+      .Include(p => p.Party).FirstOrDefault();
+    var address = seat == null ? null : seat.Party!.ReachOn(ContactPointKind.Email);
+    var newest = Message.Where(m => m.Conversation == s).OrderByDescending(m => m.Sequence).FirstOrDefault();
+    var sent = Message.Where(m => m.Conversation == s && m.Direction == MessageDirection.Outbound)
+      .OrderByDescending(m => m.Sequence).FirstOrDefault();
+    var problem = "";
+    if (sent != null) {
+      var d = MessageDelivery.Where(x => x.Message == sent && x.CarriedIn == null).OrderByDescending(x => x.CreatedAt).FirstOrDefault();
+      if (d != null && (d.State == DeliveryState.Held || d.Outcome == DeliveryOutcome.Failed)) {
+        problem = d.Problem ?? (d.Outcome == DeliveryOutcome.Failed ? "The mail did not arrive." : "Not sent.");
+      }
+    }
+    return new SideConversationLine {
+      Id = s.Id, Subject = s.Subject ?? "", With = seat == null ? "" : seat.Party!.ShownName(), Address = address == null ? "" : address.Value,
+      InsideTheTeam = seat == null, Messages = Message.Count(m => m.Conversation == s), StartedAt = s.StartedAt, LastAt = s.LastEntryAt,
+      TheirTurn = newest != null && newest.Direction == MessageDirection.Inbound,
+      Last = newest == null ? "" : ConversationWords.FirstLine(newest.Text), LastBy = newest == null ? "" : newest.ByName,
+      Done = s.SideClosedAt != null, Problem = problem,
+    };
+  }
+}

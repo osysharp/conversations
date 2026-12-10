@@ -1,0 +1,46 @@
+namespace Osysharp.Conversations;
+
+/// How the kit writes for a reader: a language's name, a person's initials, a size, the first line of a text.
+public static class ConversationWords {
+  /// "3.4 MB", "820 KB".
+  internal static string Megabytes(long bytes) {
+    if (bytes < 1024 * 1024) { return Convert.ToString((bytes + 1023) / 1024) + " KB"; }
+    return Math.Round((decimal)bytes / (1024m * 1024m), 1).ToString() + " MB";
+  }
+
+  /// "Ines Moreau" → "IM": the initials an avatar shows when there is no picture.
+  internal static string Initials(string name) {
+    var parts = name.Trim().Split(" ").Where(p => p != "").ToList();
+    if (parts.Count == 0) { return "?"; }
+    if (parts.Count == 1) { return parts[0].Substring(0, 1).ToUpper(); }
+    return parts[0].Substring(0, 1).ToUpper() + parts[parts.Count - 1].Substring(0, 1).ToUpper();
+  }
+
+  /// A language's name, for a reader — "Swedish" for `sv`. The tag itself for one this list does not know; "another
+  /// language" for none. Runs wherever it is called — a page names a language without asking the server.
+  internal static string LanguageName(string tag) {
+    var t = tag.Trim().ToLower();
+    if (t == "") { return "another language"; }
+    var dash = t.IndexOf("-");
+    var b = dash < 0 ? t : t.Substring(0, dash);
+    if (b == "en") { return "English"; }   if (b == "sv") { return "Swedish"; }   if (b == "de") { return "German"; }
+    if (b == "fr") { return "French"; }    if (b == "es") { return "Spanish"; }   if (b == "fi") { return "Finnish"; }
+    if (b == "nb" || b == "no" || b == "nn") { return "Norwegian"; }              if (b == "da") { return "Danish"; }
+    if (b == "nl") { return "Dutch"; }     if (b == "it") { return "Italian"; }   if (b == "pt") { return "Portuguese"; }
+    if (b == "pl") { return "Polish"; }    if (b == "ar") { return "Arabic"; }    if (b == "zh") { return "Chinese"; }
+    if (b == "ja") { return "Japanese"; }  if (b == "uk") { return "Ukrainian"; } if (b == "tr") { return "Turkish"; }
+    if (b == "ru") { return "Russian"; }   if (b == "fa") { return "Persian"; }   if (b == "he") { return "Hebrew"; }
+    if (b == "el") { return "Greek"; }     if (b == "ko") { return "Korean"; }    if (b == "hi") { return "Hindi"; }
+    if (b == "ur") { return "Urdu"; }      if (b == "th") { return "Thai"; }
+    return tag;
+  }
+
+  /// What erased text reads as.
+  internal static string Erased() { return "[erased]"; }
+
+  /// A text's first line, cut to 140 characters.
+  internal static string FirstLine(string text) {
+    var line = text.Trim().Split("\n")[0].Trim();
+    return line.Length > 140 ? line.Substring(0, 137) + "…" : line;
+  }
+}

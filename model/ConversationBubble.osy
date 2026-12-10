@@ -1,0 +1,78 @@
+namespace Osysharp.Conversations;
+
+using Osysharp.Ui;
+
+// The conversation components — each a `[Composable]` an app puts on a page of its own (the desk's three panes, a
+// portal page, a chat widget in a corner). Every colour, face and size is a theme token, so the app's theme dresses
+// them; on the Switchboard floor (`Osysharp.Ui` 2.7) a live conversation's lamp breathes, and a note is tinted. What an
+// AI wrote wears the kit's own token, `ConversationAi` (Theme.osy): its drafts on the desk, the replies it sent, and the
+// replies a person sent from its draft — on the customer's side too, said plainly.
+//
+// ⚑ THEY READ THROUGH THE RULES, LIKE EVERY READ. A transcript on a customer's page lists what that customer may read —
+//   their conversation's customer-visible entries — and a new entry arrives because the platform's change signal makes
+//   the transcript re-read, never because a payload carried words. A note never reaches a customer's page.
+
+/// One message on a transcript: who wrote it (as it was at the time), the channel it travelled on, when — and, for the
+/// desk, whether it is a note or an AI draft (tinted; a customer never sees one). What an AI wrote is marked for both
+/// sides (`AiMark`): a reply it sent says so, and one a person sent from its draft says who checked it. `desk` decides
+/// whose side is "mine".
+[Composable]
+public component ConversationBubble(Message message, bool desk = false, List<MessageAttachment>? files = null,
+                                    List<MessageText>? renderings = null) {
+  bool original = false;
+  // Another language in play — read from the message and its renderings, which arrive live when the language run (after
+  // the post) makes them: the desk reads a customer's message in the desk's language, a customer the rendering they
+  // were sent. Everything else is the original.
+  live var sent = renderings == null || renderings.Count == 0 ? null : renderings[0];
+  live var forDesk = desk && message.Direction == MessageDirection.Inbound && message.CanonicalSource == TextSource.Machine
+                     && message.CanonicalText != null;
+  live var forMe = !desk && sent != null;
+  live var words = forDesk ? message.CanonicalText ?? message.Text : forMe ? sent!.Text : message.Text;
+  live var note = forDesk ? "Translated from " + ConversationWords.LanguageName(message.Language ?? "")
+                : forMe ? "Translated from " + ConversationWords.LanguageName(message.Language ?? "en")
+                : desk && sent != null ? "Sent in " + string.Join(", ", renderings!.Select(r => ConversationWords.LanguageName(r.Language)))
+                : "";
+  action ToggleOriginal() { original = !original; }
+  render {
+    Row(justify: (desk ? message.Direction != MessageDirection.Inbound : message.Direction == MessageDirection.Inbound)
+                   ? Justify.End : Justify.Start,
+        w: "100%", animation: KitArrive) {
+      Stack(gap: 1, px: 3, py: 2, maxW: "34rem", rounded: Radius.Lg,
+            border: message.Visibility == EntryVisibility.AiInternal || message.ByAgent != null ? Colors.ConversationAi.Muted
+                  : Colors.Border,
+            bg: message.Visibility == EntryVisibility.AiInternal ? Colors.ConversationAi.Subtle
+              : message.Visibility != EntryVisibility.Customer ? Colors.Warning.Subtle
+              : (desk ? message.Direction != MessageDirection.Inbound : message.Direction == MessageDirection.Inbound)
+                ? Colors.Primary.Subtle : Colors.Surface,
+            color: Colors.OnSurface) {
+        Row(gap: 2, align: Align.Center) {
+          // The customer's own messages are "You" on their own page; everyone else is named as they were at the time.
+          Text(!desk && message.Direction == MessageDirection.Inbound ? "You"
+                 : message.ByName != "" ? message.ByName
+                 : (message.Direction == MessageDirection.Inbound ? "Customer" : "Support"),
+               fontWeight: FontWeight.Semibold, fontSize: FontSize.Label);
+          // The channel it travelled on — a reply by email reads differently from one in the chat.
+          if (message.Visibility == EntryVisibility.Customer) { Badge(message.ChannelKey, tone: Tone.Ghost); }
+          if (message.Visibility == EntryVisibility.Internal) { Badge("Internal note", tone: Tone.Warning); }
+          if (message.Visibility == EntryVisibility.AiInternal) { AiMark("AI draft — not sent"); }
+          else if (message.ByAgent != null) { AiMark(desk ? "Sent by AI" : "AI assistant"); }
+          Text(message.At.ToString("HH:mm"), color: Colors.TextMuted, fontSize: FontSize.Caption, fontFamily: Font.Mono);
+        }
+        // Translated, the translation is shown as words; as written, a fenced snippet is code and quoted text folds.
+        if (forDesk || forMe) { Text(original ? message.Text : words, whiteSpace: "pre-wrap"); }
+        else if (message.Format == TextFormat.Markdown) { Markdown(message.Text); }
+        else { MessageBody(message.Text, message.QuotedText); }
+        if (files != null && files.Count > 0) { MessageFiles(files); }
+        if (message.ApprovedFrom != null) { AiDraftedNote(message, desk); }
+        if (note != "") {
+          Row(gap: 2, align: Align.Center) {
+            Text(note, color: Colors.TextMuted, fontSize: FontSize.Caption);
+            if (forDesk) {
+              Button(original ? "Show translation" : "Show original", onPress: ToggleOriginal, tone: Tone.Ghost, size: Size.Sm);
+            }
+          }
+        }
+      }
+    }
+  }
+}

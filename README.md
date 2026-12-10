@@ -6,12 +6,12 @@ an AI's drafts and the things that happened ("assigned to Ada", "marked solved")
 not a toggle in a composer: a note never reaches a customer, whatever your app grants and whichever way a row is read.
 
 It is the core a helpdesk, a CRM's service module or a contact centre writes into. It has no tickets, statuses, queues or
-SLA clocks — those are yours (or the WorkQueues kit's), reading the timeline and writing their facts with `Record`.
+SLA clocks — those are yours (or the WorkQueues kit's), reading the timeline and writing their facts with `conversation.Record`.
 
 ```osy
 // app.osy
 use Osysharp.Identity@0;
-use Osysharp.Conversations@0;
+use Osysharp.Conversations@1;
 use Osysharp.Workflow;
 use Osysharp.Ui;
 ```
@@ -62,13 +62,13 @@ component DeskPage(Guid id) {
   flow verifies them; nobody but the sign-in flow links a party to an account.
 - **Live.** The transcript updates as entries are written (through the reader's own rules — a note's arrival reaches a
   customer's page as nothing); typing shows both ways; the desk sees which colleagues have a conversation open.
-- **Read state.** `Unread(c)` counts what the caller has not seen, never their own; the transcript marks it read.
-- **Accounts and the portal.** A signed-in customer speaks as the party linked to their account (`CallerParty`). Call
-  `LinkSignedInAccount(account, account.Email, account.EmailVerifiedAt != null)` from your `AccountEvents.SignedIn`.
+- **Read state.** `c.Unread()` counts what the caller has not seen, never their own; the transcript marks it read.
+- **Accounts and the portal.** A signed-in customer speaks as the party linked to their account (`ConversationParties.Caller`). Call
+  `ConversationParties.LinkSignedInAccount(account, account.Email, account.EmailVerifiedAt != null)` from your `AccountEvents.SignedIn`.
   With a proven address it links the party holding that address PROVEN, or makes the account one of its own. An
   unproven address links nothing. Your party subtype must grant
   the sign-in flow `allow read, create, update when IsAuthenticator`, because grants are never inherited from the base.
-- **Never answer twice.** `AnsweredSince(c, seen)` is a colleague's customer-visible reply written after the place you
+- **Never answer twice.** `c.AnsweredSince(seen)` is a colleague's customer-visible reply written after the place you
   last had on screen. Ask it before sending, and tell the writer who got there first.
 - **They left the chat? They get the answer by mail.** A reply in the chat that nobody has read after ten minutes
   (`ContinueByAfter`) is mailed to the address they left — every unread reply in ONE mail, with a link that continues the
@@ -83,11 +83,11 @@ component DeskPage(Guid id) {
   stays down the desk reads the original and is told why. The chat widget's own words are yours to translate.
 - **No card numbers at rest.** Every message — any channel, either direction — is scrubbed as it is stored
   (`[card ••••1234]`), and redacted further before anything reaches a model or the search index.
-- **Searchable by meaning** (`SearchConversations`, `SimilarConversations`) over those redacted copies — once the app
+- **Searchable by meaning** (`ConversationHit.Search`, `conversation.Similar`) over those redacted copies — once the app
   has an embedder. Its tests prove what a search finds, and that an erased customer is in none, with the offline
   embedder from `Osysharp.Memory.Testing`.
 - **Forgotten on request, everywhere.** `ErasePartyData` reaches every copy — originals, translations, renderings,
-  subjects, contact points, and the mail and text outboxes; `KeepFor` erases old conversations; `ExportPartyData`
+  subjects, contact points, and the mail and text outboxes; `KeepFor` erases old conversations; `party.ExportData`
   answers a right-of-access request.
 - **Files on messages.** A customer pastes a screenshot into the chat (signed out or in), drops a log on it, or
   picks files; the desk sends an annotated one back. Each file is readable exactly where its message is — a note's
@@ -95,18 +95,18 @@ component DeskPage(Guid id) {
   coloured; a ZIP is listed; everything is a download, and HTML/SVG are never rendered. What a file is comes from its
   bytes, and the size limits (`MaxFileBytes`, `MaxMessageBytes`) are sentences. A pasted ``` snippet is code, and what
   a mail client quoted under a reply folds behind "Show quoted text".
-- **Copied in, and split off.** The desk copies a customer's colleague in by their address (`CopyInByAddress`) — sent
+- **Copied in, and split off.** The desk copies a customer's colleague in by their address (`Conversation.CopyInByAddress`) — sent
   every reply from then on, reading the conversation where the customer does — and takes them off again. A second
-  question asked in one thread is split off into a conversation of its own (`SplitOff`): the message moves, with its
+  question asked in one thread is split off into a conversation of its own (`message.SplitOff`): the message moves, with its
   files and its mail thread, its writer the new conversation's customer; a legal hold on the old one still keeps it.
   The app says who may split (`partial entity ConversationSplit { security { … } }`).
 - **Side conversations.** Ask somebody else without leaving the conversation: mail a supplier or a carrier about it
-  (`StartSideConversation`), or open a thread inside the team. It sits on the conversation's timeline as a card that
+  (`conversation.StartSide`), or open a thread inside the team. It sits on the conversation's timeline as a card that
   opens into its own thread; their answer by mail lands in it, and the desk is told. The person written to sees only
   that side conversation — never the conversation it is beside, its customer, or even which one it is — and the
   customer never sees the side one. A bounce says the mail did not arrive.
 - **Your own kind of party says who reads it** — grants are never inherited, so add
-  `allow read when IsAnonymous || IsAuthenticated where IsCustomerParty(Id);` to `Customer : Party`.
+  `allow read when IsAnonymous || IsAuthenticated where ConversationAccess.IsCustomerParty(Id);` to `Customer : Party`.
 
 | What an AI wrote, on the desk | …and on the customer's phone |
 |---|---|
@@ -143,7 +143,7 @@ using ConversationsKitTests;
 [Test(Desk)]
 void a_signed_in_customer_starts_a_conversation_as_their_accounts_party() {
   runas (Cus) {
-    StartConversation("Can I change my delivery address?", "Address");
+    Conversation.Start("Can I change my delivery address?", "Address");
     UnitOfWork.Commit();
   }
   runas (Ada) {
@@ -169,8 +169,8 @@ void a_customer_reads_the_screenshot_on_a_reply_and_never_the_one_on_a_note() {
     var c = WithCus("Screens");
     var shot = File.Create("annotated.png", "image/png", Png());
     var internalShot = File.Create("triage.png", "image/png", Png());
-    Post(c, "Here is where to click.", EntryVisibility.Customer, files: [shot]);
-    Post(c, "Her account is flagged — see screenshot.", EntryVisibility.Internal, files: [internalShot]);
+    c.Send("Here is where to click.", EntryVisibility.Customer, files: [shot]);
+    c.Send("Her account is flagged — see screenshot.", EntryVisibility.Internal, files: [internalShot]);
     UnitOfWork.Commit();
     replyShot = shot.Id;
     noteShot = internalShot.Id;
@@ -206,7 +206,7 @@ void a_reply_goes_out_on_the_channel_the_customer_last_wrote_on() {
   runas (Ada) {
     var c = Conversation.Single(x => x.Subject == "Help");
     Assert.Equal("email", c.ReplyChannel);
-    Post(c, "We have corrected it — a new invoice is attached.");
+    c.Send("We have corrected it — a new invoice is attached.");
     UnitOfWork.Commit();
     DeliverAll();
   }

@@ -1,0 +1,129 @@
+namespace Osysharp.Conversations;
+
+using Osysharp.Identity;
+using Osysharp.Workflow;
+using Osysharp.Memory;
+using Osysharp.Storage;
+
+partial entity Conversation {
+  // What a reader has seen of it, who is typing, its language, and the conversations like it.
+
+  /// The page has shown everything up to now — the caller's read mark moves.
+  [AllowAnonymous]
+  public static void MarkReadById(Guid conversationId) {
+    var conversation = Conversation.FirstOrDefault(c => c.Id == conversationId);
+    if (conversation == null) { return; }
+    // Nothing to commit when the mark does not move — the reader has no seat, or had already seen the newest. A page calls
+    // this as it opens and as entries arrive, and a commit that writes nothing still costs ~35 statements.
+    if (!conversation.MarkRead()) { return; }
+    UnitOfWork.Commit();
+  }
+
+  /// The composer says the caller started — or stopped — typing.
+  [Server, AllowAnonymous]
+  public static void SetTypingById(Guid conversationId, bool typing) {
+    var conversation = Conversation.FirstOrDefault(c => c.Id == conversationId);
+    if (conversation == null) { return; }
+    conversation.SetTyping(typing);
+  }
+
+  /// The widget's first message: a new conversation for this visit (or this signed-in customer), committed.
+  [Server, AllowAnonymous]
+  public static Guid StartFromWidget(string text, string name = "", string email = "", List<Guid>? fileIds = null) {
+    var conversation = Start(text, "", name, email, MessageAttachment.OwnFiles(fileIds));
+    UnitOfWork.Commit();
+    App.Setting<ConversationsSetup>().Events.CustomerWrote(conversation, text.Trim(), true);
+    return conversation.Id;
+  }
+
+  // ── read state ────────────────────────────────────────────────────────────────────────────────────────────────────
+
+  /// The caller has seen everything on `conversation` they can see — their seat's read mark moves to the newest place.
+  /// Answers whether it moved.
+  [AllowAnonymous]
+  public bool MarkRead() {
+    return this.MarkReadUpTo(ConversationEntry.Where(e => e.Conversation == this).Max(e => e.Sequence) ?? -1);
+  }
+
+  /// The caller's read mark moves to `newest` (the conversation's newest place, already read) — when that is past it.
+  internal bool MarkReadUpTo(int newest) {
+    var seat = this.CallersSeat();
+    if (seat == null) { return false; }
+    if (newest > seat.LastReadSequence) {
+      seat.LastReadSequence = newest;
+      seat.LastReadAt = DateTime.UtcNow;
+      return true;
+    }
+    return false;
+  }
+
+  /// How many customer-visible entries on `conversation` the caller has not seen — never their own.
+  [AllowAnonymous]
+  public int Unread() {
+    var seat = this.CallersSeat();
+    if (seat == null) { return 0; }
+    var mark = seat.LastReadSequence;
+    // Counted by the database: a conversation the reader left long ago costs one row, not every entry since.
+    if (seat.Party != null) {
+      var party = seat.Party!;
+      return ConversationEntry.Count(e => e.Conversation == this && e.Sequence > mark
+        && e.Visibility == EntryVisibility.Customer && (e.ByParty == null || e.ByParty != party));
+    }
+    if (seat.Member == null) { return 0; }
+    var member = seat.Member!;
+    return ConversationEntry.Count(e => e.Conversation == this && e.Sequence > mark
+      && e.Visibility == EntryVisibility.Customer && (e.ByMember == null || e.ByMember != member));
+  }
+
+  /// The caller's seat: a staff member's own, or the customer's (account or visit).
+  [AllowAnonymous]
+  public Participant? CallersSeat() {
+    // Who is asking, by id — the request already knows it, where the caller's whole row would be a read of its own.
+    var me = Session.CurrentUser.Id;
+    if (me != null) {
+      var staffSeat = Participant.FirstOrDefault(p => p.Conversation == this && p.Member.Id == me);
+      if (staffSeat != null) { return staffSeat; }
+    }
+    return this.MySeat();
+  }
+
+  /// The language `conversation`'s customer writes in, as far as it is known NOW — their own language once it is learnt,
+  /// else the newest customer message's (known in the commit that brought it, when the offline detector was sure) — or
+  /// null. What a desk routes a new ticket by.
+  public string? CustomerLanguageOf() {
+    string? newest = null;
+    var at = DateTime.MinValue;
+    foreach (var e in this.Entries) {
+      var m = e as Message;
+      if (m == null || m.Direction != MessageDirection.Inbound || m.Language == null) { continue; }
+      if (m.ByParty != null && m.ByParty!.Language != null) { return m.ByParty!.Language; }
+      if (newest == null || m.At > at) { newest = m.Language; at = m.At; }
+    }
+    return newest;
+  }
+
+  /// Try every untranslated message on `conversationId` again — once the translator is back: the work that ended
+  /// untranslated, and the messages that came while it was not ready. Answers how many.
+  [SuppressWarning("cost-unbounded-read")]   // one conversation's untranslated messages, and trying again must reach every one
+  public static int TranslateAgain(Guid conversationId) {
+    var t = App.Setting<ConversationsSetup>().Translator;
+    if (t == null) { throw new ValidationException("No translator is set up."); }
+    if (!t!.IsReady()) { throw new ValidationException(t!.NotReadyReason()); }
+    var waiting = MessageLanguageWork.Where(w => w.Message.Conversation.Id == conversationId
+      && w.State == LanguageWorkState.Unavailable).ToList();
+    foreach (var w in waiting) { Osysharp.Conversations.MessageLanguage.RaiseTryAgain(w); }
+    var unqueued = Message.Where(m => m.Conversation.Id == conversationId && !MessageLanguageWork.Any(w => w.Message == m)).ToList();
+    foreach (var m in unqueued) { new MessageLanguageWork { Message = m }; }
+    return waiting.Count + unqueued.Count;
+  }
+
+  /// Conversations that read like `conversation` — what its customer recently wrote, searched across every other
+  /// conversation and every channel. The desk's "we have seen this before".
+  public List<ConversationHit> Similar(int limit = 5) {
+    var recent = Message.Where(m => m.Conversation == this && m.Direction == MessageDirection.Inbound
+        && m.CanonicalText != null).OrderByDescending(m => m.Sequence).Take(3).ToList();
+    var query = string.Join("\n", recent.Select(m => m.CanonicalText ?? ""));
+    if (query.Trim() == "") { return []; }
+    return ConversationHit.ByConversation(Memory.Search(query, of: [Osysharp.Conversations.Message], limit: limit * 4), limit, this.Id);
+  }
+}

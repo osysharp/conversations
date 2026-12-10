@@ -1,0 +1,7 @@
+namespace Osysharp.Conversations;
+
+// ⚠ Appended, never inserted: an enum is stored by position.
+public enum SplitState {
+  [Label("Split")] Split,
+  [Label("Refused")] Refused,
+}

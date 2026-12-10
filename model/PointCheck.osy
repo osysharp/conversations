@@ -1,0 +1,157 @@
+namespace Osysharp.Conversations;
+
+/// A code sent to a contact point, so whoever reads it there can prove the point is theirs.
+[Authority(Extensible)]
+public entity PointCheck {
+  [CreatedAt] DateTime? CreatedAt;
+  [ModifiedAt] DateTime? ModifiedAt;
+  [Required] ContactPoint Point;
+  /// The browser that asked — its own visit, stamped when the row is made.
+  [MaxLength(64)] string? Visit = Visitor.Id;
+  /// The code's keyed fingerprint and its nonce — the workflow's alone; nobody reads them.
+  [MaxLength(128)] string? CodeHash;
+  [MaxLength(48)] string? Nonce;
+  DateTime? ExpiresAt;
+  int Misses;
+  /// Why it was not sent, or why it stopped.
+  [MaxLength(500)] string? Problem;
+  ProofState State;                                       // no default — AddressProof owns it
+
+  security {
+    // A customer asks to prove a point of their OWN party, and sees how it went.
+    allow create when ConversationAccess.IsCustomer where ConversationAccess.IsParty(Point.Party.Id);
+    allow read when ConversationAccess.IsCustomer where ConversationAccess.IsParty(Point.Party.Id);
+    // SECURITY-INVARIANT(verification-is-proof-not-assertion): the code is made, kept and compared by the workflow.
+    // Nobody reads its fingerprint, nobody writes it, nobody moves a check along by hand.
+    deny read CodeHash;
+    deny read Nonce;
+    deny create where CodeHash != null || Nonce != null || ExpiresAt != null || Misses != 0;
+    deny create when !IsConversationStaff where Visit != Visitor.Id;
+    deny update;
+    deny delete;
+  }
+
+  /// Six digits.
+  internal static string NewProofCode() {
+    var code = "";
+    while (code.Length < 6) {
+      var hex = Security.RandomHex(16);
+      for (var i = 0; i < hex.Length && code.Length < 6; i++) {
+        var c = hex.Substring(i, 1);
+        if ("0123456789".IndexOf(c) >= 0) { code = code + c; }
+      }
+    }
+    return code;
+  }
+
+  /// A code as it is compared — digits only ("123 456", "123-456") — keyed, with the check's own nonce.
+  internal static string ProofFingerprint(string nonce, string code) {
+    return Security.Fingerprint("conversations-point-proof:" + nonce + ":" + code.Replace(" ", "").Replace("-", "").Trim());
+  }
+
+  // ── the customer's side: "email me a code" ────────────────────────────────────────────────────────────────────────
+
+  /// Send a code to `address`, a claim on the caller's own party (made if it is not there yet) — so they can prove it and
+  /// see the conversations that address had with the desk. Answers "" or the sentence to show. The same answer whether or
+  /// not the address is known: a stranger learns nothing from it.
+  [AllowAnonymous]
+  public static string SendAddressCode(string address) {
+    var email = address.Trim().ToLower();
+    if (!email.Contains("@") || email.Contains(" ") || email.Length > 254) {
+      return "That does not look like an email address.";
+    }
+    if (ConversationChannels.Reaching(ContactPointKind.Email) == null) { return "We cannot send codes by mail here."; }
+    var party = ConversationParties.OfThisVisit("");
+    party.ClaimAddress(email);
+    UnitOfWork.Commit();
+    var point = ContactPoint.Single(p => p.Party == party && p.Kind == ContactPointKind.Email && p.Value == email);
+    // Once a minute per address, five an hour per party — nobody runs up a stranger's inbox from the page.
+    var now = DateTime.UtcNow;
+    var aMinuteAgo = now - TimeSpan.FromMinutes(1);
+    var anHourAgo = now - TimeSpan.FromHours(1);
+    if (PointCheck.Any(c => c.Point == point && c.CreatedAt > aMinuteAgo)) { return ""; }
+    if (PointCheck.Count(c => c.Point.Party == party && c.CreatedAt > anHourAgo) >= 5) { return ""; }
+    new PointCheck { Point = point };
+    UnitOfWork.Commit();
+    return "";
+  }
+
+  /// The code from that mail, typed in. Answers "" when it proved the address — and the caller's browser then reads that
+  /// address's conversations — or the sentence to show.
+  [AllowAnonymous]
+  public static string ProveAddress(string address, string code) {
+    var email = address.Trim().ToLower();
+    var check = PointCheck.Where(c => c.Point.Kind == ContactPointKind.Email && c.Point.Value == email
+        && c.State == ProofState.Waiting).OrderByDescending(c => c.CreatedAt).FirstOrDefault();
+    if (check == null) { return "That code no longer works — ask for a new one."; }
+    Osysharp.Conversations.AddressProof.RaiseProve(check, code);
+    UnitOfWork.Commit();
+    var after = PointCheck.FirstOrDefault(c => c.Id == check.Id);
+    if (after != null && after.State == ProofState.Proven) { return ""; }
+    return after != null && after.State == ProofState.Lapsed ? "That code no longer works — ask for a new one."
+         : "That is not the code we sent — check it and try again.";
+  }
+}
+
+/// Mails (or texts) the code after the commit that asked for it, then waits for it to be typed in.
+public workflow AddressProof {
+  Tracks    = PointCheck.State;
+  Autostart = true;
+  Initial   = Sending;
+
+  /// Someone typed a code. Raised by `PointCheck.ProveAddress` — code, never a browser — and harmless however often: a wrong code
+  /// counts against the check (five and it is dead), and only the right one does anything.
+  event Prove(string code);
+
+  state Sending {
+    enter {
+      var channel = ConversationChannels.Reaching(this.Item.Point.Kind);
+      if (channel == null) {
+        this.Item.Problem = $"There is no channel that reaches a {this.Item.Point.Kind} — a code cannot be sent.";
+        goto Held;
+      }
+      if (!channel!.IsReady()) {
+        this.Item.Problem = channel!.NotReadyReason();
+        goto Held;
+      }
+    }
+    Expire { Within = TimeSpan.Zero; Accrues = false; }
+    on Expire {
+      var check = this.Item;
+      var now = DateTime.UtcNow;
+      var code = PointCheck.NewProofCode();
+      var nonce = Security.RandomId(24);
+      check.Nonce = nonce;
+      check.CodeHash = PointCheck.ProofFingerprint(nonce, code);
+      check.ExpiresAt = now + TimeSpan.FromMinutes(15);
+      var copy = App.Setting<ConversationsSetup>().Copy;
+      ConversationChannels.Reaching(check.Point.Kind)!.Send(new OutboundMessage {
+        To = check.Point.Value, Subject = copy.CodeSubject(), Text = copy.CodeText(code),
+      }, "proof-" + check.Id.ToString());
+      goto Waiting;
+    }
+  }
+
+  state Waiting {
+    Expire { Within = TimeSpan.FromMinutes(15); Accrues = false; }
+    on Expire { goto Lapsed; }
+    on Prove(string code) {
+      var check = this.Item;
+      var right = check.ExpiresAt != null && check.ExpiresAt > DateTime.UtcNow && check.Nonce != null
+        && check.CodeHash == PointCheck.ProofFingerprint(check.Nonce!, code);
+      if (right) {
+        check.Point.ProvePoint(VerificationMethod.Code);
+        goto Proven;
+      }
+      check.Misses = check.Misses + 1;
+      if (check.Misses >= 5 || check.ExpiresAt == null || check.ExpiresAt <= DateTime.UtcNow) {
+        check.Problem = "That code no longer works — ask for a new one.";
+        goto Lapsed;
+      }
+    }
+  }
+
+  terminal success Proven { }
+  terminal cancel Lapsed { }
+  terminal cancel Held { }
+}

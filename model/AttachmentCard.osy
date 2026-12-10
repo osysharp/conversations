@@ -1,0 +1,48 @@
+namespace Osysharp.Conversations;
+
+using Osysharp.Ui;
+
+/// One non-picture file: its name, what it is and how big, a download — and for code, text or a ZIP, what is inside.
+[Composable]
+internal component AttachmentCard(MessageAttachment file) {
+  AttachmentPreview preview = new AttachmentPreview();
+  bool shown = false;
+  on mount {
+    if (file.Kind == AttachmentKind.Code || file.Kind == AttachmentKind.Text || file.Kind == AttachmentKind.Archive) {
+      preview = AttachmentPreview.Read(file.Id);
+      shown = true;
+    }
+  }
+  render {
+    Stack(gap: 2, w: "100%", p: 2, rounded: Radius.Md, borderW: 1, border: Colors.Border, bg: Colors.Surface,
+          label: "File " + file.FileName) {
+      Row(gap: 2, align: Align.Center, minW: "0") {
+        Badge(file.Kind == AttachmentKind.Code && file.Language != "" ? file.Language : file.Kind.ToString(), tone: Tone.Ghost);
+        Text(file.FileName, fontWeight: FontWeight.Semibold, fontSize: FontSize.Label, minW: "0",
+             overflow: Overflow.Hidden, textOverflow: TextOverflow.Ellipsis, whiteSpace: WhiteSpace.Nowrap);
+        Text(ConversationWords.Megabytes(file.Size), color: Colors.TextMuted, fontSize: FontSize.Caption, whiteSpace: WhiteSpace.Nowrap);
+        Spacer();
+        Link(fileAsset: file.File.Id, color: Colors.Primary, fontWeight: FontWeight.Semibold, fontSize: FontSize.Caption,
+             whiteSpace: WhiteSpace.Nowrap, label: "Download " + file.FileName) { Text("Download"); }
+      }
+      if (shown && preview.Lines.Count > 0) {
+        CodeView(preview.Lines, label: file.FileName, truncated: preview.Truncated, totalLines: preview.TotalLines);
+      }
+      if (shown && file.Kind == AttachmentKind.Archive) {
+        if (preview.Entries.Count == 0) {
+          Text("This archive could not be read — download it to open it.", color: Colors.TextMuted, fontSize: FontSize.Caption);
+        } else {
+          Stack(gap: 0, maxH: "14rem", overflowY: Overflow.Auto, px: 2, label: "Contents of " + file.FileName) {
+            foreach (var entry in preview.Entries) {
+              Text(entry, fontFamily: Font.Mono, fontSize: FontSize.Caption,
+                   color: entry.EndsWith("/") ? Colors.TextMuted : Colors.OnSurface);
+            }
+            if (preview.MoreEntries > 0) {
+              Text($"…and {preview.MoreEntries} more", color: Colors.TextMuted, fontSize: FontSize.Caption);
+            }
+          }
+        }
+      }
+    }
+  }
+}

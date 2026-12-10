@@ -1,0 +1,229 @@
+namespace Osysharp.Conversations;
+
+using Osysharp.Identity;
+using Osysharp.Workflow;
+using Osysharp.Memory;
+using Osysharp.Storage;
+
+partial entity Conversation {
+  // Starting a conversation, writing on its timeline — a reply, a note, an event — and seating who is in it.
+
+  /// A customer starts a conversation from the widget or the portal — signed in or not — with their first message.
+  /// Their party is their signed-in account's (`ConversationParties.OfAccount`), else their visit's (made on the first message,
+  /// `ConversationParties.OfThisVisit`); they take the customer's seat.
+  [AllowAnonymous]
+  public static Conversation Start(string text, string subject = "", string name = "", string email = "",
+                                        List<FileAsset>? files = null) {
+    var said = text.Trim();
+    if (said == "" && (files == null || files.Count == 0)) {
+      throw new ValidationException("Write something first — a conversation starts with a message.");
+    }
+    var now = DateTime.UtcNow;
+    // Its language is learnt after the commit, from this first message (`MessageLanguage`).
+    var party = ConversationParties.Caller(name.Trim(), null);
+    party.ClaimAddress(email);
+    var conversation = new Conversation {
+      Subject = subject.Trim() == "" ? null : subject.Trim(), StartedAt = now, StartedByVisit = Visitor.Id,
+    };
+    new Participant { Conversation = conversation, Party = party, Role = ParticipantRole.Customer, JoinedAt = now };
+    // The seat is what the customer's first message is checked against, so it is written first.
+    UnitOfWork.Commit();
+    var first = conversation.WriteInbound(party, said, "web", "portal", now);
+    if (files != null && files.Count > 0) { first.Attach(files); }
+    return conversation;
+  }
+
+  /// A customer writes in a conversation they are in — on the web (the widget or the portal).
+  [AllowAnonymous]
+  public Message Reply(string text, List<FileAsset>? files = null) {
+    var said = text.Trim();
+    if (said == "" && (files == null || files.Count == 0)) { throw new ValidationException("Write something first, or attach a file."); }
+    var seat = this.MySeat();
+    if (seat == null || seat.Party == null) {
+      throw new NotAuthorized("You are not in this conversation.");
+    }
+    var message = this.WriteInbound(seat.Party, said, "web", "portal", DateTime.UtcNow);
+    if (files != null && files.Count > 0) { message.Attach(files); }
+    return message;
+  }
+
+  /// The customer's own seat in `conversation` — the seat of the party the caller IS (`IsParty`: their account's, their
+  /// visit's, or one this browser was continued in) — or null.
+  [AllowAnonymous]
+  [SuppressWarning("cost-unbounded-read")]   // one conversation's seats
+  public Participant? MySeat() {
+    foreach (var seat in Participant.Where(p => p.Conversation == this && p.LeftAt == null && p.Party != null).ToList()) {
+      if (ConversationAccess.IsMySeat(seat.Id)) { return seat; }
+    }
+    return null;
+  }
+
+  /// The desk takes down what a customer said some other way — a call, a mail forwarded by hand — as the CUSTOMER's own
+  /// message on `conversation`: scrubbed at rest (a card number read out on the phone is never kept) and given its language
+  /// work, exactly as every message a customer writes. `endpoint` names where it was taken down ("desk", "phone").
+  public Message TakeDown(Party from, string text, string endpoint = "desk") {
+    var said = text.Trim();
+    if (said == "") { throw new ValidationException("Write what they said first."); }
+    return this.WriteInbound(from, said, "web", endpoint, DateTime.UtcNow);
+  }
+
+  private Message WriteInbound(Party from, string text, string channelKey, string? endpoint, DateTime at) {
+    var message = new Message {
+      Conversation = this, At = at, Visibility = EntryVisibility.Customer, Direction = MessageDirection.Inbound,
+      ChannelKey = channelKey, Endpoint = endpoint, Text = App.Setting<ConversationsSetup>().Redactor.ScrubAtRest(text),
+      ByParty = from, ByName = from.DisplayName,
+    };
+    message.ApplyLanguage();
+    this.LastEntryAt = at;
+    this.LastCustomerEntryAt = at;
+    this.ReplyChannel = channelKey;
+    this.ReplyEndpoint = endpoint;
+    // An answer in a side conversation is told on the one it is beside — by the kit's run, after the commit: the writer
+    // cannot read which conversation that is, and does not need to.
+    if (this.IsSide) { new SideAnswerNote { Message = message }; }
+    return message;
+  }
+
+  /// Staff (or an AI, `asAgent`) write on a conversation: a customer-visible reply, or a note (`Internal`) or a draft
+  /// (`AiInternal`) that only staff ever see. A reply goes out on the conversation's reply channel — on the web, the entry
+  /// itself is the delivery.
+  public Message Send(string text, EntryVisibility visibility = EntryVisibility.Customer,
+                      string? asAgent = null, string? channelKey = null, List<FileAsset>? files = null,
+                      TextFormat format = TextFormat.Plain) {
+    return this.Write(text, visibility, asAgent, channelKey, files, format, null);
+  }
+
+  /// `conversation.Send`, and — for `message.ApproveDraft` — the draft the message is sent from. The draft is set as the message is made, so it
+  /// is part of the row the rules judge when it is written, never a change to it afterwards (`deny update ApprovedFrom`).
+  public Message Write(string text, EntryVisibility visibility, string? asAgent, string? channelKey,
+                List<FileAsset>? files, TextFormat format, Message? approvedFrom) {
+    var said = text.Trim();
+    if (said == "" && (files == null || files.Count == 0)) { throw new ValidationException("Write something first, or attach a file."); }
+    // A note or a draft goes on NO channel — refused by name rather than quietly kept off one.
+    if (visibility != EntryVisibility.Customer && channelKey != null && channelKey != "internal") {
+      throw new ValidationException("A note is never sent on a channel — post it without one, or post a customer-visible reply.");
+    }
+    var channel = visibility == EntryVisibility.Customer ? (channelKey ?? this.ReplyChannel) : "internal";
+    if (channel != "web" && channel != "internal" && ConversationChannels.ForKey(channel) == null) {
+      throw new ValidationException($"No channel '{channel}' is set up — name it in app.Conversations.Channels, or reply on the web.");
+    }
+    // Too long for the channel: said now, while the writer can still shorten it — never cut by a carrier later.
+    if (channel != "web" && channel != "internal" && ConversationChannels.ForKey(channel)!.MaxLength() > 0 && said.Length > ConversationChannels.ForKey(channel)!.MaxLength()) {
+      throw new ValidationException($"This reply is {said.Length} characters, and one {channel} message carries at most "
+        + $"{ConversationChannels.ForKey(channel)!.MaxLength()} — shorten it, or send it on another channel.");
+    }
+    var now = DateTime.UtcNow;
+    var me = Session.CurrentUser;
+    var message = new Message {
+      Conversation = this, At = now, Visibility = visibility,
+      Direction = visibility == EntryVisibility.Customer ? MessageDirection.Outbound : MessageDirection.Internal,
+      ChannelKey = channel,
+      Endpoint = visibility == EntryVisibility.Customer && channel == this.ReplyChannel ? this.ReplyEndpoint : null,
+      // Scrubbed as it is stored — a card number pasted into a reply (or a note) is never kept either.
+      Text = App.Setting<ConversationsSetup>().Redactor.ScrubAtRest(said),
+      Format = format,
+      ByMember = asAgent == null ? me : null,
+      ByAgent = asAgent,
+      ByName = asAgent ?? (me == null ? "" : me.DisplayName),
+      ApprovedFrom = approvedFrom,
+    };
+    message.ApplyLanguage();
+    // Its files — checked, and readable exactly where the message is (Attachments.osy).
+    if (files != null && files.Count > 0) { message.Attach(files); }
+    this.LastEntryAt = now;
+    // A side conversation set aside as done is open again once somebody writes in it.
+    if (this.SideOf != null && this.SideClosedAt != null) { this.SideClosedAt = null; }
+    // Out on its channel after the commit — the web needs no delivery: the entry is it. A reply in the chat that nobody
+    // reads in time is mailed (`WebFollowUp`).
+    if (visibility == EntryVisibility.Customer) {
+      message.QueueDeliveries(channel);
+      if (channel == "web") { ChatFollowUps.AfterReply(this); }
+    }
+    return message;
+  }
+
+  /// A colleague's customer-visible reply on `conversation` written after place `seen` (the last `Sequence` the caller had
+  /// on screen) — or null. What a desk composer asks before it sends, so a customer is never answered twice: two agents
+  /// writing on one conversation is the commonest collision a desk has, and the second should read the first's reply
+  /// before theirs goes out. The caller's own replies never count.
+  public Message? AnsweredSince(int seen) {
+    // The first one is the answer, so the first one is all that is read — however many were written since.
+    var me = Session.CurrentUser.Id;
+    return Message.Where(m => m.Conversation == this && m.Sequence > seen
+        && m.Direction == MessageDirection.Outbound && m.Visibility == EntryVisibility.Customer
+        && (me == null || m.ByMember == null || m.ByMember.Id != me))
+      .OrderBy(m => m.Sequence).FirstOrDefault();
+  }
+
+  /// Something that happened, on the timeline — the way other kits and the app write their facts ("inbox.assigned").
+  /// Internal unless said otherwise; a customer-visible event is one the customer is told ("Your request was solved").
+  /// `at`: when it HAPPENED, when that is not now — an imported ticket's history, or a breach the inbox found late, lands
+  /// on the timeline at its own minute rather than the minute it was noticed. Default: now.
+  ///
+  /// It stores WHAT happened, never a sentence: its facts — `facts`, a class of the writer's own serialized
+  /// (`JsonSerializer.Serialize(new TicketFacts { … })`), and `person` (with `personParty` when it is a party, so erasing
+  /// who they are reaches the name) — and `ConversationCopy.EventSentence` says it, in the reader's language, when it is
+  /// read. Pass the facts IN: a timeline is often written by a body a customer or a timer drove, which only the kit's own
+  /// code writes past, and a row is judged as the call that makes it returns — a fact set on it afterwards is the caller's
+  /// write, and is refused.
+  public ConversationEvent Record(string kind, string source,
+                                  EntryVisibility visibility = EntryVisibility.Internal, DateTime? at = null,
+                                  string? facts = null, string person = "", Party? personParty = null,
+                                  Conversation? side = null) {
+    var me = Session.CurrentUser;
+    return new ConversationEvent {
+      Conversation = this, At = this.HappenedAt(at), Visibility = visibility, Kind = kind, Source = source,
+      ByMember = me, ByName = SignedAs(source), Facts = facts, Person = person, PersonParty = personParty, Side = side,
+    };
+  }
+
+  /// When an entry written now on `conversation` happened — `at`, or now — moving the conversation's last entry on.
+  private DateTime HappenedAt(DateTime? at = null) {
+    var when = at ?? DateTime.UtcNow;
+    // The conversation's last entry only moves FORWARD: a fact recorded at its past minute is not its latest entry.
+    if (this.LastEntryAt == null || when > this.LastEntryAt.Value) { this.LastEntryAt = when; }
+    return when;
+  }
+
+  /// The name an entry written now is signed with — the signed-in member's, or `source` when the system writes it.
+  private static string SignedAs(string source) {
+    var me = Session.CurrentUser;
+    return me == null ? source : me.DisplayName;
+  }
+
+  /// Seat a member of staff (or yourself) in a conversation.
+  public Participant SeatMember(Principal member) {
+    var already = Participant.FirstOrDefault(p => p.Conversation == this && p.Member == member);
+    if (already != null) {
+      already.LeftAt = null;
+      return already;
+    }
+    return new Participant { Conversation = this, Member = member, Role = ParticipantRole.Staff, JoinedAt = DateTime.UtcNow };
+  }
+
+  /// Seat another party — a customer's colleague, someone copied (`ParticipantRole.Cc`).
+  public Participant SeatParty(Party party, ParticipantRole role = ParticipantRole.Cc) {
+    var already = Participant.FirstOrDefault(p => p.Conversation == this && p.Party == party);
+    if (already != null) { return already; }
+    return new Participant { Conversation = this, Party = party, Role = role, JoinedAt = DateTime.UtcNow };
+  }
+
+  /// Seat an AI agent, by name.
+  public Participant SeatAi(string agentName) {
+    var already = Participant.FirstOrDefault(p => p.Conversation == this && p.AgentName == agentName);
+    if (already != null) { return already; }
+    return new Participant { Conversation = this, AgentName = agentName, Role = ParticipantRole.Ai, JoinedAt = DateTime.UtcNow };
+  }
+
+  // ── typing ────────────────────────────────────────────────────────────────────────────────────────────────────────
+
+  /// Tell the other side the caller is typing in `conversation` — or has stopped. Sent by the composer as the draft
+  /// starts and when it is sent or cleared; the name is the caller's seat's (their party's, or their own account's).
+  [AllowAnonymous]
+  public void SetTyping(bool typing) {
+    var seat = this.CallersSeat();
+    var me = Session.CurrentUser;
+    var name = seat != null && seat.Party != null ? seat.Party.DisplayName : (me != null ? me.DisplayName : "");
+    ConversationTyping.For(this.Id).Publish(new TypingSignal { Name = name, Typing = typing });
+  }
+}

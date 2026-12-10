@@ -1,0 +1,15 @@
+namespace Osysharp.Conversations;
+
+/// Under a reply a person sent from an AI's draft: that it was drafted by AI and who checked and sent it. The desk reads
+/// it as the record it is; the customer reads, plainly, that a person stood behind what an AI wrote.
+[Composable]
+public component AiDraftedNote(Message message, bool desk = true) {
+  render {
+    Row(gap: 1, align: Align.Center, wrap: Wrapping.Wrap) {
+      Icon(Icons.Sparkles, size: 12, color: Colors.ConversationAi);
+      Text(desk ? "Drafted by AI, sent by " + message.ByName
+                : "Written with AI, checked and sent by " + message.ByName,
+           color: Colors.ConversationAi, fontSize: FontSize.Caption);
+    }
+  }
+}

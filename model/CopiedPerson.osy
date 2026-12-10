@@ -1,0 +1,44 @@
+namespace Osysharp.Conversations;
+
+//
+// Two things a desk does to a conversation besides writing in it:
+//   COPYING SOMEBODY IN — a customer's colleague, their manager — who is then sent every customer-visible reply on its
+//     channel and reads it where the customer does; and taking them off again. A mail that arrives with people on Cc
+//     seats them by itself (`ConversationChannels.Receive`); these are the desk's own hands on the same seat.
+//   SPLITTING A MESSAGE OFF — a second question asked in the first one's thread — into a conversation of its own, with
+//     its writer as that conversation's customer. The message MOVES: its files, its renderings and the thread key it
+//     arrived under go with it, so a reply to that mail continues the new conversation; the old one keeps everything
+//     else. The new conversation says where it came from (`SplitFrom`), so a legal hold on the old one still keeps it
+//     (Osysharp.Privacy.Conversations).
+//
+// ⚑ THE MOVE IS THE KIT'S RUN'S. A timeline's history is fixed for every caller (`deny update Conversation` on an entry,
+//   staff included); a split is the one thing that may move an entry, so — like a merge of two parties — the desk RECORDS
+//   it (`ConversationSplit`, which its rules accept or refuse), and the kit's own run makes the move when that record is
+//   committed, as the system. The record is the audit. The app supplies the words (`ConversationCopy.EventSentence`) and
+//   what the new conversation IS to it (a ticket of its own, a link back), in the same commit as the record.
+
+/// Somebody copied on a conversation, as a desk lists them.
+public class CopiedPerson {
+  public Guid Seat;
+  public Guid Party;
+  public string Name = "";
+  /// Where replies reach them on mail — "" when they have no address.
+  public string Address = "";
+
+  /// The people copied on `conversationId` now, in the order they were copied — one read with their addresses.
+  [SuppressWarning("cost-unbounded-read")]   // one conversation's copied people and their addresses
+  public static List<CopiedPerson> OnConversation(Guid conversationId) {
+    List<CopiedPerson> people = [];
+    var seats = Participant.Where(p => p.Conversation.Id == conversationId && p.Role == ParticipantRole.Cc && p.LeftAt == null
+        && p.Party != null).Include(p => p.Party).OrderBy(p => p.JoinedAt).ToList();
+    var ids = seats.Select(s => s.Party!.Id).ToList();
+    var points = ContactPoint.Where(p => ids.Contains(p.Party.Id) && p.Kind == ContactPointKind.Email)
+      .OrderByDescending(p => p.IsPreferred).ToList();
+    foreach (var s in seats) {
+      var mail = points.FirstOrDefault(p => p.Party.Id == s.Party!.Id);
+      people.Add(new CopiedPerson { Seat = s.Id, Party = s.Party!.Id, Name = s.Party!.ShownName(),
+                                    Address = mail == null ? "" : mail.Value });
+    }
+    return people;
+  }
+}

@@ -1,0 +1,48 @@
+namespace Osysharp.Conversations;
+
+using Osysharp.Ui;
+
+/// "Have you written to us before?" — prove an address with a mailed code, and the conversations it had with the desk
+/// are this browser's from then on. Shown by the widget where the desk sends mail; a claim until the code comes back.
+[Composable]
+public component ConversationProveAddress() {
+  bool open = false;
+  bool sent = false;
+  string address = "";
+  string code = "";
+  string problem = "";
+  string done = "";
+
+  action Open() { open = true; }
+  action Send() {
+    problem = PointCheck.SendAddressCode(address);
+    if (problem == "") { sent = true; }
+  }
+  action Prove() {
+    problem = PointCheck.ProveAddress(address, code);
+    if (problem == "") { done = "Done — your earlier conversations with us are here now."; open = false; }
+  }
+
+  render {
+    Stack(gap: 2, w: "100%") {
+      if (done != "") { Alert(done, tone: Tone.Success); }
+      if (!open && done == "") {
+        Button("Written to us before? Get your earlier conversations", onPress: Open, tone: Tone.Ghost, size: Size.Sm);
+      }
+      if (open) {
+        Stack(gap: 2, p: 3, rounded: Radius.Lg, border: Colors.Border, bg: Colors.Elevated) {
+          if (!sent) {
+            Field("Your email", value: address, type: "email", placeholder: "you@example.com", onEnter: Send,
+                  hint: "We mail a code to it — the code shows it is yours.");
+            Button("Email me a code", onPress: Send, tone: Tone.Primary, size: Size.Sm);
+          } else {
+            Text($"We sent a code to {address}. It works for 15 minutes.", color: Colors.TextMuted, fontSize: FontSize.Label);
+            Field("Code", value: code, placeholder: "123 456", onEnter: Prove);
+            Button("Show my conversations", onPress: Prove, tone: Tone.Primary, size: Size.Sm);
+          }
+          if (problem != "") { Alert(problem, tone: Tone.Danger); }
+        }
+      }
+    }
+  }
+}

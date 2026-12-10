@@ -1,0 +1,40 @@
+namespace Osysharp.Conversations;
+
+using Osysharp.Storage;
+
+/// A file a person pasted, dropped or picked in a composer, kept and waiting to go with their next message.
+public class PendingFile {
+  public Guid Id;
+  public string Name = "";
+  public AttachmentKind Kind = AttachmentKind.Other;
+  public long Size;
+
+  /// Keep an upload — `Upload(onUploaded:)`, or a paste or drop (`onFile:`) — as the caller's OWN file, ready to go with
+  /// their next message: a signed-in person's is theirs, a signed-out visitor's is their visit's, and nobody else can read
+  /// or attach it. What it is, is read from its bytes and checked against its name; the size limit is a sentence. Only a
+  /// PRIVATE upload (a path the server chose under `uploads/`) is taken, only by the browser or the person that uploaded it,
+  /// and it is removed from there once kept.
+  ///
+  /// SECURITY-INVARIANT(a-private-upload-is-its-uploaders): an upload is kept only by its uploader (`File.IsOwnUpload`) — a
+  /// path that leaks cannot be attached by another session. Guarded by tests/files.test.osy
+  /// (an_upload_is_kept_only_by_the_browser_or_the_person_that_made_it).
+  [AllowAnonymous]
+  public static PendingFile Keep(UploadedFile upload) {
+    if (!upload.Path.StartsWith("uploads/")) {
+      throw new ValidationException("Only a file just uploaded privately can be attached — upload it with `privately: true`.");
+    }
+    if (!File.IsOwnUpload(upload.Path)) {
+      throw new ValidationException("That file was uploaded somewhere else — in another browser, or before you signed out. Please upload it again.");
+    }
+    var setup = App.Setting<ConversationsSetup>();
+    var bytes = File.ReadAllBytes(upload.Path);
+    var name = MessageAttachment.SafeName(upload.FileName);
+    MessageAttachment.CheckSize(name, bytes.Length, bytes.Length, setup);
+    var seen = FileSeen.Sniff(name, bytes);
+    if (seen.Lie != "") { throw new ValidationException(seen.Lie); }
+    var file = File.Create(name, seen.ContentType, bytes);
+    File.Delete(upload.Path);
+    UnitOfWork.Commit();
+    return new PendingFile { Id = file.Id, Name = name, Kind = seen.Kind, Size = bytes.Length };
+  }
+}

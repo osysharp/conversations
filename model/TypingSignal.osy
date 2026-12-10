@@ -1,0 +1,25 @@
+namespace Osysharp.Conversations;
+
+using Osysharp.Identity;
+
+/// Somebody is typing in a conversation — or has stopped. `Who` is stamped by the platform for a signed-in sender and is
+/// null for a chat visitor; `Name` is what the other side shows.
+public class TypingSignal {
+  public Principal? Who;
+  public string Name = "";
+  public bool Typing;
+
+  /// Is a typing signal from the OTHER side of the conversation? A customer's page shows the desk's (they are signed in);
+  /// the desk's shows the customer's and its colleagues'. Never your own.
+  internal static bool IsFromOtherSide(TypingSignal signal, bool desk, Guid me) {
+    if (signal.Who != null && signal.Who.Id == me) { return false; }
+    return desk ? true : signal.Who != null;
+  }
+}
+
+/// Typing, both ways — the customer (a chat visitor included) and the desk. A flag and a name, never a word.
+[AllowAnonymous]
+topic ConversationTyping(Guid conversationId) {
+  Candidates = u => IsConversationStaff || ConversationAccess.IsCustomerIn(conversationId);
+  Carries    = TypingSignal;
+}

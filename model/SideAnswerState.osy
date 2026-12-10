@@ -1,0 +1,17 @@
+namespace Osysharp.Conversations;
+
+//
+// A conversation the desk starts BESIDE another one, about it: mail to somebody outside — a supplier, a carrier, the
+// customer's accountant — or a thread inside the team. It is a conversation of its own (its own seats, its own thread
+// ids, its own subject), so everything a conversation does it does: the other side's answer by mail continues it and
+// nothing else, their language is answered in, their words are scrubbed at rest. What makes it a SIDE conversation is
+// `SideOf`, and two lines on the conversation it is beside: that it was started, and each time the other side answers.
+//
+// ⚑ THE OTHER SIDE NEVER SEES THE CONVERSATION IT IS BESIDE. They are seated in the side conversation alone; their mail
+//   carries its subject and its thread ids, never the first conversation's reference or ids; and `SideOf` is masked from
+//   everybody who is not staff (SECURITY-INVARIANT a-side-conversation-never-shows-its-parent). The reverse holds by the
+//   same rule: the customer of the first conversation is not seated in the side one, so they never read it, and the lines
+//   about it on their conversation are internal.
+
+// ⚠ Appended, never inserted: an enum is stored by position.
+public enum SideAnswerState { Noting, Noted }

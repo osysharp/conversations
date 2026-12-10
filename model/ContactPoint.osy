@@ -1,0 +1,95 @@
+namespace Osysharp.Conversations;
+
+using Osysharp.Identity;
+
+/// One way to reach a party — an address, a number, a chat visitor. Child rows, so a CRM person with five numbers and a
+/// helpdesk customer with one address are the same shape.
+[Unique(Party, Kind, Value)]
+[Authority(Extensible)]
+public entity ContactPoint {
+  [CreatedAt] DateTime? CreatedAt;
+  [Required] Party Party;
+  [Required] ContactPointKind Kind;
+  /// Normalised: an address trimmed and lower-cased, a phone in E.164, a visitor the platform's `Visitor.Id`, a
+  /// handle as its channel gives it.
+  [Required, Classification(Personal.Contact), MaxLength(255)] string Value;
+  /// "Kind:Value" WHEN PROVEN, else null — unique, so many parties may CLAIM an address and only one can hold it
+  /// proven: the anchor resolution and account linking trust.
+  [Unique, Classification(Personal.Contact), MaxLength(300)] string? VerifiedKey;
+  DateTime? VerifiedAt;
+  VerificationMethod? VerifiedBy;
+  /// An agent's statement ("confirmed on the phone") — recorded and shown, deliberately NOT verification.
+  Principal? AssertedBy;
+  bool IsPreferred;
+  [MaxLength(60)] string? Label;
+
+  security {
+    // A customer reads the points of their own party.
+    allow read when ConversationAccess.IsCustomer where ConversationAccess.IsParty(Party.Id);
+    allow read when IsAuthenticator;
+    // …and adds a CLAIM to it (an address typed in the widget) — never to anybody else's party.
+    allow create when ConversationAccess.IsCustomer where ConversationAccess.IsParty(Party.Id);
+    allow create when IsAuthenticator;
+    // A continue link — mailed to the party's address, so held by whoever reads that mailbox — adds the browser that
+    // opens it to the party it was mailed for: a `Visitor` point, and only the browser's OWN (the floor below).
+    allow create by ConversationContinueLink
+      where Party == ConversationContinueLink.Row && Kind == ContactPointKind.Visitor;
+    allow update when IsAuthenticator;
+
+    // SECURITY-INVARIANT(visitor-point-is-the-visitors-own): a Visitor point is what lets a browser read a party's
+    // conversations, so one is made only with the CALLER's own proved visit id, and its value is nobody's to read.
+    // Guarded by tests/parties.test.osy (a_visitor_point_cannot_be_planted_for_another_visit, nobody_reads_a_visit_id).
+    deny create when !IsAuthenticator where Kind == ContactPointKind.Visitor && Value != Visitor.Id;
+    deny read Value when !IsAuthenticator where Kind == ContactPointKind.Visitor;
+    // SECURITY-INVARIANT(verification-is-proof-not-assertion): proof is written only by the proof flows (the sign-in
+    // flow's principal) — an agent's "confirmed on the phone" is `AssertedBy`, never `VerifiedKey`; account linking and
+    // automatic merges trust the latter. Guarded by tests/parties.test.osy (an_agent_cannot_mark_an_address_verified).
+    deny create when !IsAuthenticator where VerifiedKey != null || VerifiedAt != null || VerifiedBy != null;
+    deny update VerifiedKey when !IsAuthenticator;
+    deny update VerifiedAt when !IsAuthenticator;
+    deny update VerifiedBy when !IsAuthenticator;
+    deny update Value;
+    deny update Party;
+    deny update Kind;
+  }
+
+  /// An address, a number — as every comparison spells it (an address trimmed and lower-cased).
+  internal static string Normalised(ContactPointKind kind, string value) {
+    var v = value.Trim();
+    return kind == ContactPointKind.Email ? v.ToLower() : v;
+  }
+
+  /// `point` is proven. If the address already belongs to another party — proven there, or claimed by one the desk has
+  /// been talking to — the person IS that party: theirs is merged into it, and the point there is the one marked proven.
+  /// Otherwise this point is. Runs as the system, from the proof flows only.
+  internal void ProvePoint(VerificationMethod method) {
+    var now = DateTime.UtcNow;
+    var key = $"{this.Kind}:{this.Value}";
+    var mine = this.Party.Survivor();
+    // Who else holds it: the party holding it PROVEN — whoever proved it before was this mailbox too — or else the newest
+    // party merely CLAIMING it, provided that party opens no portal: a claim is not proof the claimant owns the address,
+    // and a signed-in account's history is never handed to a mailbox it did not prove.
+    Osysharp.Conversations.Party? holder = null;
+    var proven = ContactPoint.FirstOrDefault(p => p.VerifiedKey == key);
+    if (proven != null) {
+      holder = proven.Party.Survivor();
+    } else {
+      var claim = ContactPoint.Where(p => p.Kind == this.Kind && p.Value == this.Value && p.Party != this.Party
+          && p.Party.MergedInto == null && p.Party.Account == null)
+        .OrderByDescending(p => p.CreatedAt).FirstOrDefault();
+      holder = claim == null ? null : claim.Party;
+    }
+    if (holder != null && holder.Id != mine.Id) {
+      // Automatic: a proof made it — its timeline line says so in the reader's words ("…proved the same address").
+      new PartyMerge { Kept = holder!, Absorbed = mine, Automatic = true, At = now };
+      var theirs = ContactPoint.FirstOrDefault(p => p.Party == holder && p.Kind == this.Kind && p.Value == this.Value);
+      if (theirs != null && theirs.VerifiedKey == null) {
+        theirs.VerifiedKey = key; theirs.VerifiedAt = now; theirs.VerifiedBy = method;
+      }
+      return;
+    }
+    if (this.VerifiedKey == null) {
+      this.VerifiedKey = key; this.VerifiedAt = now; this.VerifiedBy = method;
+    }
+  }
+}

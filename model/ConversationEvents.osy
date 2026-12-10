@@ -1,0 +1,21 @@
+namespace Osysharp.Conversations;
+
+/// What happens in the chat, for the app to act on — the kit tells nobody by itself. Each runs in the customer's own
+/// request, after their message is committed, under their rules (exactly as a web form of the app's own would): what
+/// it writes, the customer must be allowed to write.
+///
+///     public class DeskChat : ConversationEvents {
+///       public override void CustomerWrote(Conversation c, string text, bool started) { if (started) { OpenTicketFor(c, text); } }
+///     }
+public class ConversationEvents {
+  /// A customer wrote in the chat (`ConversationWidget`): `started` when it was their first message, which began
+  /// `conversation`. A message the app's own pages post with `Reply` is the app's to act on, and does not come here.
+  public virtual void CustomerWrote(Conversation conversation, string text, bool started) { }
+  /// The language a customer writes in became known — detected from `party`'s first message on `conversation`, after
+  /// it was written (`MessageLanguage`). A desk routes or answers by it. Runs in the kit's language run, as the app.
+  public virtual void LanguageKnown(Conversation conversation, Party party, string language) { }
+  /// The other side answered in the side conversation `side` — by mail, or on the web. Its line is already on the
+  /// conversation it is beside (`side.SideOf`); a desk tells whoever works that conversation. Runs as the kit's run (a
+  /// web answer) or the mailbox's receiver (a mailed one) — never as the person who answered.
+  public virtual void SideAnswered(Conversation side) { }
+}

@@ -29,7 +29,7 @@ entity Party : Osysharp.Conversations.Party {
   security {
     allow read, create, update when IsConversationStaff;
     // A customer reads their own party — the kit's policy says who that is (an account, a visit, a continue link).
-    allow read when IsConversationCustomer where IsCustomerParty(Id);
+    allow read when ConversationAccess.IsCustomer where ConversationAccess.IsCustomerParty(Id);
     // …and the sign-in flow links an account to its party (or makes one) — grants are never inherited, so it is said here.
     allow read, create, update when IsAuthenticator;
     allow create when IsAnonymous || IsAuthenticated;

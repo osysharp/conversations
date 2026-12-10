@@ -1,0 +1,23 @@
+namespace Osysharp.Conversations;
+
+/// The follow-up mail runs on a conversation's chat seats: started by the first reply that waits on a seat, told of each
+/// later one.
+public static class ChatFollowUps {
+  /// A reply was posted in the chat: start the reply-by-mail clock on every customer seat of the conversation that has
+  /// none running — the seat's first such reply starts its run (in `Pending`), a later one raises `Replied` on it.
+  /// Nothing when the app mails no follow-ups.
+  [SuppressWarning("cost-unbounded-read")]   // one conversation's seats
+  internal static void AfterReply(Conversation conversation) {
+    if (App.Setting<ConversationsSetup>().ContinueByAfter == null) { return; }
+    var seats = Participant.Where(p => p.Conversation == conversation && p.LeftAt == null && p.Party != null
+      && (p.Role == ParticipantRole.Customer || p.Role == ParticipantRole.Cc) && p.FollowUp != FollowUpState.Pending).ToList();
+    foreach (var seat in seats) {
+      if (seat.FollowUpStartedAt == null) {
+        seat.FollowUpStartedAt = DateTime.UtcNow;
+        Osysharp.Conversations.WebFollowUp.Start(seat);
+      } else {
+        Osysharp.Conversations.WebFollowUp.RaiseReplied(seat);
+      }
+    }
+  }
+}

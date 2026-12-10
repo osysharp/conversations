@@ -1,0 +1,63 @@
+namespace Osysharp.Conversations;
+
+/// A piece of a message's text — prose, or code (with its lines coloured, once `Read` has read it).
+public class BodySegment {
+  public bool Code;
+  public string Language = "";
+  public string Text = "";
+  public List<CodeLine> Lines = [];
+
+  /// A message's text as it is shown: prose, and the code a writer fenced between ``` lines (with the language they
+  /// named after the opening fence, if any). An unclosed fence runs to the end — a half-pasted snippet is still code.
+  internal static List<BodySegment> Split(string text) {
+    List<BodySegment> segments = [];
+    var prose = "";
+    var code = "";
+    var language = "";
+    var inCode = false;
+    foreach (var line in text.Replace("\r\n", "\n").Split("\n")) {
+      if (line.Trim().StartsWith("```")) {
+        if (!inCode) {
+          if (prose.Trim() != "") { segments.Add(new BodySegment { Text = prose.TrimEnd() }); }
+          prose = "";
+          language = LanguageNamed(line.Trim().Substring(3).Trim().ToLower());
+          inCode = true;
+        } else {
+          segments.Add(new BodySegment { Code = true, Language = language, Text = code.TrimEnd() });
+          code = "";
+          inCode = false;
+        }
+        continue;
+      }
+      if (inCode) { code = code + line + "\n"; } else { prose = prose + line + "\n"; }
+    }
+    if (inCode) { segments.Add(new BodySegment { Code = true, Language = language, Text = code.TrimEnd() }); }
+    else if (prose.Trim() != "" || segments.Count == 0) { segments.Add(new BodySegment { Text = prose.TrimEnd() }); }
+    return segments;
+  }
+
+  /// The language a fence names (```cs, ```ts, ```python) as the lexer knows it — an extension or a name — or "".
+  private static string LanguageNamed(string named) {
+    if (named == "") { return ""; }
+    var byExtension = FileSeen.LanguageOfExtension(named);
+    if (byExtension != "") { return byExtension; }
+    if (named == "c#" || named == "csharp") { return "csharp"; }
+    if (named == "typescript" || named == "javascript" || named == "python" || named == "sql" || named == "shell"
+        || named == "json" || named == "yaml" || named == "xml" || named == "html" || named == "css" || named == "markdown"
+        || named == "java" || named == "kotlin" || named == "go" || named == "rust" || named == "ruby" || named == "php"
+        || named == "swift" || named == "osysharp") { return named; }
+    if (named == "bash" || named == "sh" || named == "zsh" || named == "console") { return "shell"; }
+    return "";
+  }
+
+  /// A message's text as the timeline shows it: prose, and each fenced snippet with its lines coloured. Asked once per
+  /// message that has a fence in it; a message without one is shown as it is.
+  [Server, AllowAnonymous]
+  public static List<BodySegment> Read(string text) {
+    var segments = Split(text);
+    foreach (var segment in segments) {
+      if (segment.Code) { segment.Lines = CodeLine.Highlight(segment.Text, segment.Language, 400); }
+    }
+    return segments;
+  }
+}

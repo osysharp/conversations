@@ -1,0 +1,1108 @@
+# restructure.plan — Osysharp.Conversations
+# Written by `osy restructure --plan`. It changes no source: review it in a diff, then choose
+#   a home: add `pin <Name> -> <Type>` under "pins";
+#   a name: edit the third column of its line in the rename list;
+#   a class or an actor stays a type where it is: add `keep <Name>` under "pins";
+#   a narrower member: add `private <Name>` or `internal <Name>` under "pins" (the tool never narrows by itself).
+# Run `osy restructure --plan` again: it keeps your lines and checks each one.
+# `osy restructure --apply` moves exactly the rows below, and refuses a plan the code no longer gives.
+#
+# folder: the whole package
+# 267 declarations: 154 given a home (64 as instance members, 8 beside their type), 0 tied, 0 with no home, 113 stay.
+# names: 58 renamed, 0 need a name, 88 keep theirs.
+
+## dependents — 11 projects use the package: read for what they name, rewritten by --apply, checked and tested with it
+../../Apps/harbour                          app
+../../demo/chat-room                        app
+../../demo/ember                            app
+../conversations-machine-translation        package
+../conversations-machine-translation/tests  app
+../conversations-mail                       package
+../conversations-mail/tests                 app
+../conversations-sms                        package
+../conversations-sms/tests                  app
+../privacy-conversations                    package
+../privacy-conversations/tests              app
+
+## docs — 2 pages read, 20 osy samples: rewritten by --apply through the same map; a part of a sample that does not parse is left as it is
+../../Docs/reference/ui/conversations-kit.md
+README.md
+# left untouched, does not parse as Osy#: ../../Docs/reference/ui/conversations-kit.md:63
+# left untouched, does not parse as Osy#: ../../Docs/reference/ui/conversations-kit.md:65
+# left untouched, does not parse as Osy#: ../../Docs/reference/ui/conversations-kit.md:68
+# left untouched, does not parse as Osy#: ../../Docs/reference/ui/conversations-kit.md:93
+# left untouched, does not parse as Osy#: ../../Docs/reference/ui/conversations-kit.md:295
+# left untouched, does not parse as Osy#: ../../Docs/reference/ui/conversations-kit.md:393
+# left untouched, does not parse as Osy#: README.md:12
+
+## prose that may name a moved declaration — bare words, not rewritten: read each, and rewrite the ones that mean it
+# ../../Apps/harbour/locales/ar.Osysharp.Accounts.osy:774: ProveAddress
+# ../../Apps/harbour/locales/ar.Osysharp.Conversations.osy:1098: SideLine
+# ../../Apps/harbour/locales/ar.Osysharp.Conversations.osy:1099: SideLine
+# ../../Apps/harbour/locales/ar.Osysharp.Conversations.osy:1102: SideLine
+# ../../Apps/harbour/locales/ar.Osysharp.Conversations.osy:1106: SplitOff
+# ../../Apps/harbour/locales/ar.Osysharp.Conversations.osy:1107: SplitOff
+# ../../Apps/harbour/locales/ar.Osysharp.Conversations.osy:1110: SplitOff
+# ../../Apps/harbour/locales/ar.Osysharp.Conversations.osy:1114: StartConversation
+# ../../Apps/harbour/locales/ar.Osysharp.Conversations.osy:1115: StartConversation
+# ../../Apps/harbour/locales/ar.Osysharp.Conversations.osy:1119: StartSideConversation
+# ../../Apps/harbour/locales/ar.Osysharp.Conversations.osy:1120: StartSideConversation
+# ../../Apps/harbour/locales/ar.Osysharp.Conversations.osy:1123: StartSideConversation
+# ../../Apps/harbour/locales/ar.Osysharp.Conversations.osy:1126: StartSideConversation
+# ../../Apps/harbour/locales/ar.Osysharp.Conversations.osy:1129: StartSideConversation
+# ../../Apps/harbour/locales/ar.Osysharp.Conversations.osy:1133: StartSideConversation
+# ../../Apps/harbour/locales/ar.Osysharp.Conversations.osy:1138: StartSideConversationTo
+# ../../Apps/harbour/locales/ar.Osysharp.Conversations.osy:1139: StartSideConversationTo
+# ../../Apps/harbour/locales/ar.Osysharp.Conversations.osy:1143: TakeDown
+# ../../Apps/harbour/locales/ar.Osysharp.Conversations.osy:1144: TakeDown
+# ../../Apps/harbour/locales/ar.Osysharp.Conversations.osy:1186: LanguageNameOf
+# ../../Apps/harbour/locales/ar.Osysharp.Conversations.osy:1192: LanguageNameOf
+# ../../Apps/harbour/locales/ar.Osysharp.Conversations.osy:1212: LanguageNameOf
+# ../../Apps/harbour/locales/ar.Osysharp.Conversations.osy:1235: TranslateConversationAgain
+# ../../Apps/harbour/locales/ar.Osysharp.Conversations.osy:1236: TranslateConversationAgain
+# ../../Apps/harbour/locales/ar.Osysharp.Conversations.osy:1238: TranslateAgain
+# ../../Apps/harbour/locales/ar.Osysharp.Conversations.osy:1241: TranslatorNotReady
+# ../../Apps/harbour/locales/ar.Osysharp.Conversations.osy:1242: TranslatorNotReady
+# ../../Apps/harbour/locales/ar.Osysharp.Conversations.osy:1245: Uncopy
+# ../../Apps/harbour/locales/ar.Osysharp.Conversations.osy:1246: Uncopy
+# ../../Apps/harbour/locales/ar.Osysharp.Conversations.osy:1249: Uncopy
+# ../../Apps/harbour/locales/ar.Osysharp.Conversations.osy:1254: UnmergeParties
+# ../../Apps/harbour/locales/ar.Osysharp.Conversations.osy:1255: UnmergeParties
+# ../../Apps/harbour/locales/ar.Osysharp.Conversations.osy:1259: Write
+# ../../Apps/harbour/locales/ar.Osysharp.Conversations.osy:1260: Write
+# ../../Apps/harbour/locales/ar.Osysharp.Conversations.osy:1263: Write
+# ../../Apps/harbour/locales/ar.Osysharp.Conversations.osy:1267: Write
+# ../../Apps/harbour/locales/ar.Osysharp.Conversations.osy:15: ApproveDraft
+# ../../Apps/harbour/locales/ar.Osysharp.Conversations.osy:16: ApproveDraft
+# ../../Apps/harbour/locales/ar.Osysharp.Conversations.osy:229: CopyIn
+# ../../Apps/harbour/locales/ar.Osysharp.Conversations.osy:230: CopyIn
+# ../../Apps/harbour/locales/ar.Osysharp.Conversations.osy:234: CopyIn
+# ../../Apps/harbour/locales/ar.Osysharp.Conversations.osy:239: Describe
+# ../../Apps/harbour/locales/ar.Osysharp.Conversations.osy:240: Describe
+# ../../Apps/harbour/locales/ar.Osysharp.Conversations.osy:241: Describe
+# ../../Apps/harbour/locales/ar.Osysharp.Conversations.osy:243: Describe
+# ../../Apps/harbour/locales/ar.Osysharp.Conversations.osy:244: Describe
+# ../../Apps/harbour/locales/ar.Osysharp.Conversations.osy:246: Describe
+# ../../Apps/harbour/locales/ar.Osysharp.Conversations.osy:247: Describe
+# ../../Apps/harbour/locales/ar.Osysharp.Conversations.osy:249: Describe
+# ../../Apps/harbour/locales/ar.Osysharp.Conversations.osy:251: Describe
+# ../../Apps/harbour/locales/ar.Osysharp.Conversations.osy:254: EventWords
+# ../../Apps/harbour/locales/ar.Osysharp.Conversations.osy:255: EventWords
+# ../../Apps/harbour/locales/ar.Osysharp.Conversations.osy:256: EventWords
+# ../../Apps/harbour/locales/ar.Osysharp.Conversations.osy:259: KeepUpload
+# ../../Apps/harbour/locales/ar.Osysharp.Conversations.osy:260: KeepUpload
+# ../../Apps/harbour/locales/ar.Osysharp.Conversations.osy:265: LanguageNameOf
+# ../../Apps/harbour/locales/ar.Osysharp.Conversations.osy:266: LanguageNameOf
+# ../../Apps/harbour/locales/ar.Osysharp.Conversations.osy:267: LanguageNameOf
+# ../../Apps/harbour/locales/ar.Osysharp.Conversations.osy:269: LanguageNameOf
+# ../../Apps/harbour/locales/ar.Osysharp.Conversations.osy:270: LanguageNameOf
+# ../../Apps/harbour/locales/ar.Osysharp.Conversations.osy:272: LanguageNameOf
+# ../../Apps/harbour/locales/ar.Osysharp.Conversations.osy:273: LanguageNameOf
+# ../../Apps/harbour/locales/ar.Osysharp.Conversations.osy:275: LanguageNameOf
+# ../../Apps/harbour/locales/ar.Osysharp.Conversations.osy:276: LanguageNameOf
+# ../../Apps/harbour/locales/ar.Osysharp.Conversations.osy:278: LanguageNameOf
+# ../../Apps/harbour/locales/ar.Osysharp.Conversations.osy:279: LanguageNameOf
+# ../../Apps/harbour/locales/ar.Osysharp.Conversations.osy:281: LanguageNameOf
+# ../../Apps/harbour/locales/ar.Osysharp.Conversations.osy:282: LanguageNameOf
+# ../../Apps/harbour/locales/ar.Osysharp.Conversations.osy:284: LanguageNameOf
+# ../../Apps/harbour/locales/ar.Osysharp.Conversations.osy:285: LanguageNameOf
+# ../../Apps/harbour/locales/ar.Osysharp.Conversations.osy:287: LanguageNameOf
+# ../../Apps/harbour/locales/ar.Osysharp.Conversations.osy:288: LanguageNameOf
+# ../../Apps/harbour/locales/ar.Osysharp.Conversations.osy:290: LanguageNameOf
+# ../../Apps/harbour/locales/ar.Osysharp.Conversations.osy:291: LanguageNameOf
+# ../../Apps/harbour/locales/ar.Osysharp.Conversations.osy:293: LanguageNameOf
+# ../../Apps/harbour/locales/ar.Osysharp.Conversations.osy:294: LanguageNameOf
+# ../../Apps/harbour/locales/ar.Osysharp.Conversations.osy:296: LanguageNameOf
+# ../../Apps/harbour/locales/ar.Osysharp.Conversations.osy:297: LanguageNameOf
+# ../../Apps/harbour/locales/ar.Osysharp.Conversations.osy:299: LanguageNameOf
+# ../../Apps/harbour/locales/ar.Osysharp.Conversations.osy:300: LanguageNameOf
+# ../../Apps/harbour/locales/ar.Osysharp.Conversations.osy:302: LanguageNameOf
+# ../../Apps/harbour/locales/ar.Osysharp.Conversations.osy:303: LanguageNameOf
+# ../../Apps/harbour/locales/ar.Osysharp.Conversations.osy:305: LanguageNameOf
+# ../../Apps/harbour/locales/ar.Osysharp.Conversations.osy:306: LanguageNameOf
+# ../../Apps/harbour/locales/ar.Osysharp.Conversations.osy:308: LanguageNameOf
+# ../../Apps/harbour/locales/ar.Osysharp.Conversations.osy:309: LanguageNameOf
+# ../../Apps/harbour/locales/ar.Osysharp.Conversations.osy:311: LanguageNameOf
+# ../../Apps/harbour/locales/ar.Osysharp.Conversations.osy:312: LanguageNameOf
+# ../../Apps/harbour/locales/ar.Osysharp.Conversations.osy:314: LanguageNameOf
+# ../../Apps/harbour/locales/ar.Osysharp.Conversations.osy:315: LanguageNameOf
+# ../../Apps/harbour/locales/ar.Osysharp.Conversations.osy:317: LanguageNameOf
+# ../../Apps/harbour/locales/ar.Osysharp.Conversations.osy:318: LanguageNameOf
+# ../../Apps/harbour/locales/ar.Osysharp.Conversations.osy:320: LanguageNameOf
+# ../../Apps/harbour/locales/ar.Osysharp.Conversations.osy:321: LanguageNameOf
+# ../../Apps/harbour/locales/ar.Osysharp.Conversations.osy:323: LanguageNameOf
+# ../../Apps/harbour/locales/ar.Osysharp.Conversations.osy:324: LanguageNameOf
+# ../../Apps/harbour/locales/ar.Osysharp.Conversations.osy:326: LanguageNameOf
+# ../../Apps/harbour/locales/ar.Osysharp.Conversations.osy:327: LanguageNameOf
+# ../../Apps/harbour/locales/ar.Osysharp.Conversations.osy:329: LanguageNameOf
+# ../../Apps/harbour/locales/ar.Osysharp.Conversations.osy:330: LanguageNameOf
+# ../../Apps/harbour/locales/ar.Osysharp.Conversations.osy:332: LanguageNameOf
+# ../../Apps/harbour/locales/ar.Osysharp.Conversations.osy:333: LanguageNameOf
+# ../../Apps/harbour/locales/ar.Osysharp.Conversations.osy:335: LanguageNameOf
+# ../../Apps/harbour/locales/ar.Osysharp.Conversations.osy:336: LanguageNameOf
+# ../../Apps/harbour/locales/ar.Osysharp.Conversations.osy:338: LanguageNameOf
+# ../../Apps/harbour/locales/ar.Osysharp.Conversations.osy:339: LanguageNameOf
+# ../../Apps/harbour/locales/ar.Osysharp.Conversations.osy:341: LanguageNameOf
+# ../../Apps/harbour/locales/ar.Osysharp.Conversations.osy:342: LanguageNameOf
+# ../../Apps/harbour/locales/ar.Osysharp.Conversations.osy:345: Megabytes
+# ../../Apps/harbour/locales/ar.Osysharp.Conversations.osy:346: Megabytes
+# ../../Apps/harbour/locales/ar.Osysharp.Conversations.osy:348: Megabytes
+# ../../Apps/harbour/locales/ar.Osysharp.Conversations.osy:351: Megabytes
+# ../../Apps/harbour/locales/ar.Osysharp.Conversations.osy:353: Megabytes
+# ../../Apps/harbour/locales/ar.Osysharp.Conversations.osy:357: MergeIntoParty
+# ../../Apps/harbour/locales/ar.Osysharp.Conversations.osy:358: MergeIntoParty
+# ../../Apps/harbour/locales/ar.Osysharp.Conversations.osy:38: CheckSize
+# ../../Apps/harbour/locales/ar.Osysharp.Conversations.osy:39: CheckSize
+# ../../Apps/harbour/locales/ar.Osysharp.Conversations.osy:40: Megabytes
+# ../../Apps/harbour/locales/ar.Osysharp.Conversations.osy:43: CheckSize
+# ../../Apps/harbour/locales/ar.Osysharp.Conversations.osy:44: Megabytes
+# ../../Apps/harbour/locales/ar.Osysharp.Conversations.osy:48: ClaimAddress
+# ../../Apps/harbour/locales/ar.Osysharp.Conversations.osy:49: ClaimAddress
+# ../../Apps/harbour/locales/ar.Osysharp.Conversations.osy:58: ContinueHere
+# ../../Apps/harbour/locales/ar.Osysharp.Conversations.osy:59: ContinueHere
+# ../../Apps/harbour/locales/ar.Osysharp.Conversations.osy:88: LanguageNameOf
+# ../../Apps/harbour/locales/ar.Osysharp.Conversations.osy:901: PartyCardFor
+# ../../Apps/harbour/locales/ar.Osysharp.Conversations.osy:902: PartyCardFor
+# ../../Apps/harbour/locales/ar.Osysharp.Conversations.osy:906: PartyCardFor
+# ../../Apps/harbour/locales/ar.Osysharp.Conversations.osy:909: PartyCardFor
+# ../../Apps/harbour/locales/ar.Osysharp.Conversations.osy:913: PartyCardFor
+# ../../Apps/harbour/locales/ar.Osysharp.Conversations.osy:916: PartyCardFor
+# ../../Apps/harbour/locales/ar.Osysharp.Conversations.osy:920: PartyCardFor
+# ../../Apps/harbour/locales/ar.Osysharp.Conversations.osy:924: PartyCardFor
+# ../../Apps/harbour/locales/ar.Osysharp.Conversations.osy:934: ProveAddress
+# ../../Apps/harbour/locales/ar.Osysharp.Conversations.osy:935: ProveAddress
+# ../../Apps/harbour/locales/ar.Osysharp.Conversations.osy:936: ProveAddress
+# ../../Apps/harbour/locales/ar.Osysharp.Conversations.osy:939: ReceiveInbound
+# ../../Apps/harbour/locales/ar.Osysharp.Conversations.osy:940: ReceiveInbound
+# ../../Apps/harbour/locales/ar.Osysharp.Conversations.osy:948: Write
+# ../../Apps/harbour/locales/ar.Osysharp.Conversations.osy:951: SendAddressCode
+# ../../Apps/harbour/locales/ar.Osysharp.Conversations.osy:952: SendAddressCode
+# ../../Apps/harbour/locales/ar.Osysharp.Conversations.osy:953: SendAddressCode
+# ../../Apps/harbour/locales/ar.Osysharp.Conversations.osy:956: SetSideDone
+# ../../Apps/harbour/locales/ar.Osysharp.Conversations.osy:957: SetSideDone
+# ../../Apps/harbour/locales/ar.Osysharp.Conversations.osy:961: ShownFor
+# ../../Apps/harbour/locales/ar.Osysharp.Conversations.osy:962: ShownFor
+# ../../Apps/harbour/locales/ar.Osysharp.Conversations.osy:966: ShownFor
+# ../../Apps/harbour/locales/ar.Osysharp.Conversations.osy:970: ShownFor
+# ../../Apps/harbour/locales/ar.Osysharp.Conversations.osy:975: ShownFor
+# ../../Apps/harbour/locales/ar.Osysharp.Conversations.osy:979: ShownFor
+# ../../Apps/harbour/locales/ar.Osysharp.Conversations.osy:982: ShownFor
+# ../../Apps/harbour/locales/ar.Osysharp.Invitations.osy:179: SendAddressCode
+# ../../Apps/harbour/locales/ar.Osysharp.People.osy:13: Describe
+# ../../Apps/harbour/locales/ar.Osysharp.People.osy:300: Describe
+# ../../Apps/harbour/locales/ar.Osysharp.People.osy:301: Describe
+# ../../Apps/harbour/locales/ar.Osysharp.People.osy:303: Describe
+# ../../Apps/harbour/locales/ar.Osysharp.People.osy:305: Describe
+# ../../Apps/harbour/locales/ar.Osysharp.People.osy:307: Describe
+# ../../Apps/harbour/locales/ar.Osysharp.People.osy:309: Describe
+# ../../Apps/harbour/locales/ar.Osysharp.People.osy:311: Describe
+# ../../Apps/harbour/locales/ar.Osysharp.People.osy:313: Describe
+# ../../Apps/harbour/locales/ar.Osysharp.People.osy:315: Describe
+# ../../Apps/harbour/locales/ar.Osysharp.People.osy:317: Describe
+# ../../Apps/harbour/locales/ar.Osysharp.People.osy:319: Describe
+# ../../Apps/harbour/locales/ar.Osysharp.People.osy:321: Describe
+# ../../Apps/harbour/locales/ar.Osysharp.People.osy:323: Describe
+# ../../Apps/harbour/locales/ar.Osysharp.People.osy:325: Describe
+# ../../Apps/harbour/locales/ar.Osysharp.People.osy:327: Describe
+# ../../Apps/harbour/locales/ar.Osysharp.People.osy:329: Describe
+# ../../Apps/harbour/locales/ar.Osysharp.People.osy:331: Describe
+# ../../Apps/harbour/locales/ar.Osysharp.People.osy:333: Describe
+# ../../Apps/harbour/locales/ar.Osysharp.People.osy:335: Describe
+# ../../Apps/harbour/locales/ar.Osysharp.People.osy:337: Describe
+# ../../Apps/harbour/locales/ar.Osysharp.People.osy:339: Describe
+# ../../Apps/harbour/locales/ar.osy:240: CopyInByAddress
+# ../../Apps/harbour/locales/ar.osy:241: CopyInByAddress
+# ../../Apps/harbour/locales/ar.osy:2553: UncopySeat
+# ../../Apps/harbour/locales/ar.osy:2554: UncopySeat
+# ../../Apps/harbour/locales/sv.Osysharp.Accounts.osy:774: ProveAddress
+# ../../Apps/harbour/locales/sv.Osysharp.Conversations.osy:1098: SideLine
+# ../../Apps/harbour/locales/sv.Osysharp.Conversations.osy:1099: SideLine
+# ../../Apps/harbour/locales/sv.Osysharp.Conversations.osy:1102: SideLine
+# ../../Apps/harbour/locales/sv.Osysharp.Conversations.osy:1106: SplitOff
+# ../../Apps/harbour/locales/sv.Osysharp.Conversations.osy:1107: SplitOff
+# ../../Apps/harbour/locales/sv.Osysharp.Conversations.osy:1110: SplitOff
+# ../../Apps/harbour/locales/sv.Osysharp.Conversations.osy:1114: StartConversation
+# ../../Apps/harbour/locales/sv.Osysharp.Conversations.osy:1115: StartConversation
+# ../../Apps/harbour/locales/sv.Osysharp.Conversations.osy:1119: StartSideConversation
+# ../../Apps/harbour/locales/sv.Osysharp.Conversations.osy:1120: StartSideConversation
+# ../../Apps/harbour/locales/sv.Osysharp.Conversations.osy:1123: StartSideConversation
+# ../../Apps/harbour/locales/sv.Osysharp.Conversations.osy:1126: StartSideConversation
+# ../../Apps/harbour/locales/sv.Osysharp.Conversations.osy:1129: StartSideConversation
+# ../../Apps/harbour/locales/sv.Osysharp.Conversations.osy:1133: StartSideConversation
+# ../../Apps/harbour/locales/sv.Osysharp.Conversations.osy:1138: StartSideConversationTo
+# ../../Apps/harbour/locales/sv.Osysharp.Conversations.osy:1139: StartSideConversationTo
+# ../../Apps/harbour/locales/sv.Osysharp.Conversations.osy:1143: TakeDown
+# ../../Apps/harbour/locales/sv.Osysharp.Conversations.osy:1144: TakeDown
+# ../../Apps/harbour/locales/sv.Osysharp.Conversations.osy:1186: LanguageNameOf
+# ../../Apps/harbour/locales/sv.Osysharp.Conversations.osy:1192: LanguageNameOf
+# ../../Apps/harbour/locales/sv.Osysharp.Conversations.osy:1212: LanguageNameOf
+# ../../Apps/harbour/locales/sv.Osysharp.Conversations.osy:1235: TranslateConversationAgain
+# ../../Apps/harbour/locales/sv.Osysharp.Conversations.osy:1236: TranslateConversationAgain
+# ../../Apps/harbour/locales/sv.Osysharp.Conversations.osy:1238: TranslateAgain
+# ../../Apps/harbour/locales/sv.Osysharp.Conversations.osy:1241: TranslatorNotReady
+# ../../Apps/harbour/locales/sv.Osysharp.Conversations.osy:1242: TranslatorNotReady
+# ../../Apps/harbour/locales/sv.Osysharp.Conversations.osy:1245: Uncopy
+# ../../Apps/harbour/locales/sv.Osysharp.Conversations.osy:1246: Uncopy
+# ../../Apps/harbour/locales/sv.Osysharp.Conversations.osy:1249: Uncopy
+# ../../Apps/harbour/locales/sv.Osysharp.Conversations.osy:1254: UnmergeParties
+# ../../Apps/harbour/locales/sv.Osysharp.Conversations.osy:1255: UnmergeParties
+# ../../Apps/harbour/locales/sv.Osysharp.Conversations.osy:1259: Write
+# ../../Apps/harbour/locales/sv.Osysharp.Conversations.osy:1260: Write
+# ../../Apps/harbour/locales/sv.Osysharp.Conversations.osy:1263: Write
+# ../../Apps/harbour/locales/sv.Osysharp.Conversations.osy:1267: Write
+# ../../Apps/harbour/locales/sv.Osysharp.Conversations.osy:15: ApproveDraft
+# ../../Apps/harbour/locales/sv.Osysharp.Conversations.osy:16: ApproveDraft
+# ../../Apps/harbour/locales/sv.Osysharp.Conversations.osy:229: CopyIn
+# ../../Apps/harbour/locales/sv.Osysharp.Conversations.osy:230: CopyIn
+# ../../Apps/harbour/locales/sv.Osysharp.Conversations.osy:234: CopyIn
+# ../../Apps/harbour/locales/sv.Osysharp.Conversations.osy:239: Describe
+# ../../Apps/harbour/locales/sv.Osysharp.Conversations.osy:240: Describe
+# ../../Apps/harbour/locales/sv.Osysharp.Conversations.osy:241: Describe
+# ../../Apps/harbour/locales/sv.Osysharp.Conversations.osy:243: Describe
+# ../../Apps/harbour/locales/sv.Osysharp.Conversations.osy:244: Describe
+# ../../Apps/harbour/locales/sv.Osysharp.Conversations.osy:246: Describe
+# ../../Apps/harbour/locales/sv.Osysharp.Conversations.osy:247: Describe
+# ../../Apps/harbour/locales/sv.Osysharp.Conversations.osy:249: Describe
+# ../../Apps/harbour/locales/sv.Osysharp.Conversations.osy:251: Describe
+# ../../Apps/harbour/locales/sv.Osysharp.Conversations.osy:254: EventWords
+# ../../Apps/harbour/locales/sv.Osysharp.Conversations.osy:255: EventWords
+# ../../Apps/harbour/locales/sv.Osysharp.Conversations.osy:256: EventWords
+# ../../Apps/harbour/locales/sv.Osysharp.Conversations.osy:259: KeepUpload
+# ../../Apps/harbour/locales/sv.Osysharp.Conversations.osy:260: KeepUpload
+# ../../Apps/harbour/locales/sv.Osysharp.Conversations.osy:265: LanguageNameOf
+# ../../Apps/harbour/locales/sv.Osysharp.Conversations.osy:266: LanguageNameOf
+# ../../Apps/harbour/locales/sv.Osysharp.Conversations.osy:267: LanguageNameOf
+# ../../Apps/harbour/locales/sv.Osysharp.Conversations.osy:269: LanguageNameOf
+# ../../Apps/harbour/locales/sv.Osysharp.Conversations.osy:270: LanguageNameOf
+# ../../Apps/harbour/locales/sv.Osysharp.Conversations.osy:272: LanguageNameOf
+# ../../Apps/harbour/locales/sv.Osysharp.Conversations.osy:273: LanguageNameOf
+# ../../Apps/harbour/locales/sv.Osysharp.Conversations.osy:275: LanguageNameOf
+# ../../Apps/harbour/locales/sv.Osysharp.Conversations.osy:276: LanguageNameOf
+# ../../Apps/harbour/locales/sv.Osysharp.Conversations.osy:278: LanguageNameOf
+# ../../Apps/harbour/locales/sv.Osysharp.Conversations.osy:279: LanguageNameOf
+# ../../Apps/harbour/locales/sv.Osysharp.Conversations.osy:281: LanguageNameOf
+# ../../Apps/harbour/locales/sv.Osysharp.Conversations.osy:282: LanguageNameOf
+# ../../Apps/harbour/locales/sv.Osysharp.Conversations.osy:284: LanguageNameOf
+# ../../Apps/harbour/locales/sv.Osysharp.Conversations.osy:285: LanguageNameOf
+# ../../Apps/harbour/locales/sv.Osysharp.Conversations.osy:287: LanguageNameOf
+# ../../Apps/harbour/locales/sv.Osysharp.Conversations.osy:288: LanguageNameOf
+# ../../Apps/harbour/locales/sv.Osysharp.Conversations.osy:290: LanguageNameOf
+# ../../Apps/harbour/locales/sv.Osysharp.Conversations.osy:291: LanguageNameOf
+# ../../Apps/harbour/locales/sv.Osysharp.Conversations.osy:293: LanguageNameOf
+# ../../Apps/harbour/locales/sv.Osysharp.Conversations.osy:294: LanguageNameOf
+# ../../Apps/harbour/locales/sv.Osysharp.Conversations.osy:296: LanguageNameOf
+# ../../Apps/harbour/locales/sv.Osysharp.Conversations.osy:297: LanguageNameOf
+# ../../Apps/harbour/locales/sv.Osysharp.Conversations.osy:299: LanguageNameOf
+# ../../Apps/harbour/locales/sv.Osysharp.Conversations.osy:300: LanguageNameOf
+# ../../Apps/harbour/locales/sv.Osysharp.Conversations.osy:302: LanguageNameOf
+# ../../Apps/harbour/locales/sv.Osysharp.Conversations.osy:303: LanguageNameOf
+# ../../Apps/harbour/locales/sv.Osysharp.Conversations.osy:305: LanguageNameOf
+# ../../Apps/harbour/locales/sv.Osysharp.Conversations.osy:306: LanguageNameOf
+# ../../Apps/harbour/locales/sv.Osysharp.Conversations.osy:308: LanguageNameOf
+# ../../Apps/harbour/locales/sv.Osysharp.Conversations.osy:309: LanguageNameOf
+# ../../Apps/harbour/locales/sv.Osysharp.Conversations.osy:311: LanguageNameOf
+# ../../Apps/harbour/locales/sv.Osysharp.Conversations.osy:312: LanguageNameOf
+# ../../Apps/harbour/locales/sv.Osysharp.Conversations.osy:314: LanguageNameOf
+# ../../Apps/harbour/locales/sv.Osysharp.Conversations.osy:315: LanguageNameOf
+# ../../Apps/harbour/locales/sv.Osysharp.Conversations.osy:317: LanguageNameOf
+# ../../Apps/harbour/locales/sv.Osysharp.Conversations.osy:318: LanguageNameOf
+# ../../Apps/harbour/locales/sv.Osysharp.Conversations.osy:320: LanguageNameOf
+# ../../Apps/harbour/locales/sv.Osysharp.Conversations.osy:321: LanguageNameOf
+# ../../Apps/harbour/locales/sv.Osysharp.Conversations.osy:323: LanguageNameOf
+# ../../Apps/harbour/locales/sv.Osysharp.Conversations.osy:324: LanguageNameOf
+# ../../Apps/harbour/locales/sv.Osysharp.Conversations.osy:326: LanguageNameOf
+# ../../Apps/harbour/locales/sv.Osysharp.Conversations.osy:327: LanguageNameOf
+# ../../Apps/harbour/locales/sv.Osysharp.Conversations.osy:329: LanguageNameOf
+# ../../Apps/harbour/locales/sv.Osysharp.Conversations.osy:330: LanguageNameOf
+# ../../Apps/harbour/locales/sv.Osysharp.Conversations.osy:332: LanguageNameOf
+# ../../Apps/harbour/locales/sv.Osysharp.Conversations.osy:333: LanguageNameOf
+# ../../Apps/harbour/locales/sv.Osysharp.Conversations.osy:335: LanguageNameOf
+# ../../Apps/harbour/locales/sv.Osysharp.Conversations.osy:336: LanguageNameOf
+# ../../Apps/harbour/locales/sv.Osysharp.Conversations.osy:338: LanguageNameOf
+# ../../Apps/harbour/locales/sv.Osysharp.Conversations.osy:339: LanguageNameOf
+# ../../Apps/harbour/locales/sv.Osysharp.Conversations.osy:341: LanguageNameOf
+# ../../Apps/harbour/locales/sv.Osysharp.Conversations.osy:342: LanguageNameOf
+# ../../Apps/harbour/locales/sv.Osysharp.Conversations.osy:345: Megabytes
+# ../../Apps/harbour/locales/sv.Osysharp.Conversations.osy:346: Megabytes
+# ../../Apps/harbour/locales/sv.Osysharp.Conversations.osy:348: Megabytes
+# ../../Apps/harbour/locales/sv.Osysharp.Conversations.osy:351: Megabytes
+# ../../Apps/harbour/locales/sv.Osysharp.Conversations.osy:353: Megabytes
+# ../../Apps/harbour/locales/sv.Osysharp.Conversations.osy:357: MergeIntoParty
+# ../../Apps/harbour/locales/sv.Osysharp.Conversations.osy:358: MergeIntoParty
+# ../../Apps/harbour/locales/sv.Osysharp.Conversations.osy:38: CheckSize
+# ../../Apps/harbour/locales/sv.Osysharp.Conversations.osy:39: CheckSize
+# ../../Apps/harbour/locales/sv.Osysharp.Conversations.osy:40: Megabytes
+# ../../Apps/harbour/locales/sv.Osysharp.Conversations.osy:43: CheckSize
+# ../../Apps/harbour/locales/sv.Osysharp.Conversations.osy:44: Megabytes
+# ../../Apps/harbour/locales/sv.Osysharp.Conversations.osy:48: ClaimAddress
+# ../../Apps/harbour/locales/sv.Osysharp.Conversations.osy:49: ClaimAddress
+# ../../Apps/harbour/locales/sv.Osysharp.Conversations.osy:58: ContinueHere
+# ../../Apps/harbour/locales/sv.Osysharp.Conversations.osy:59: ContinueHere
+# ../../Apps/harbour/locales/sv.Osysharp.Conversations.osy:88: LanguageNameOf
+# ../../Apps/harbour/locales/sv.Osysharp.Conversations.osy:901: PartyCardFor
+# ../../Apps/harbour/locales/sv.Osysharp.Conversations.osy:902: PartyCardFor
+# ../../Apps/harbour/locales/sv.Osysharp.Conversations.osy:906: PartyCardFor
+# ../../Apps/harbour/locales/sv.Osysharp.Conversations.osy:909: PartyCardFor
+# ../../Apps/harbour/locales/sv.Osysharp.Conversations.osy:913: PartyCardFor
+# ../../Apps/harbour/locales/sv.Osysharp.Conversations.osy:916: PartyCardFor
+# ../../Apps/harbour/locales/sv.Osysharp.Conversations.osy:920: PartyCardFor
+# ../../Apps/harbour/locales/sv.Osysharp.Conversations.osy:924: PartyCardFor
+# ../../Apps/harbour/locales/sv.Osysharp.Conversations.osy:934: ProveAddress
+# ../../Apps/harbour/locales/sv.Osysharp.Conversations.osy:935: ProveAddress
+# ../../Apps/harbour/locales/sv.Osysharp.Conversations.osy:936: ProveAddress
+# ../../Apps/harbour/locales/sv.Osysharp.Conversations.osy:939: ReceiveInbound
+# ../../Apps/harbour/locales/sv.Osysharp.Conversations.osy:940: ReceiveInbound
+# ../../Apps/harbour/locales/sv.Osysharp.Conversations.osy:948: Write
+# ../../Apps/harbour/locales/sv.Osysharp.Conversations.osy:951: SendAddressCode
+# ../../Apps/harbour/locales/sv.Osysharp.Conversations.osy:952: SendAddressCode
+# ../../Apps/harbour/locales/sv.Osysharp.Conversations.osy:953: SendAddressCode
+# ../../Apps/harbour/locales/sv.Osysharp.Conversations.osy:956: SetSideDone
+# ../../Apps/harbour/locales/sv.Osysharp.Conversations.osy:957: SetSideDone
+# ../../Apps/harbour/locales/sv.Osysharp.Conversations.osy:961: ShownFor
+# ../../Apps/harbour/locales/sv.Osysharp.Conversations.osy:962: ShownFor
+# ../../Apps/harbour/locales/sv.Osysharp.Conversations.osy:966: ShownFor
+# ../../Apps/harbour/locales/sv.Osysharp.Conversations.osy:970: ShownFor
+# ../../Apps/harbour/locales/sv.Osysharp.Conversations.osy:975: ShownFor
+# ../../Apps/harbour/locales/sv.Osysharp.Conversations.osy:979: ShownFor
+# ../../Apps/harbour/locales/sv.Osysharp.Conversations.osy:982: ShownFor
+# ../../Apps/harbour/locales/sv.Osysharp.Invitations.osy:179: SendAddressCode
+# ../../Apps/harbour/locales/sv.Osysharp.People.osy:13: Describe
+# ../../Apps/harbour/locales/sv.Osysharp.People.osy:300: Describe
+# ../../Apps/harbour/locales/sv.Osysharp.People.osy:301: Describe
+# ../../Apps/harbour/locales/sv.Osysharp.People.osy:303: Describe
+# ../../Apps/harbour/locales/sv.Osysharp.People.osy:305: Describe
+# ../../Apps/harbour/locales/sv.Osysharp.People.osy:307: Describe
+# ../../Apps/harbour/locales/sv.Osysharp.People.osy:309: Describe
+# ../../Apps/harbour/locales/sv.Osysharp.People.osy:311: Describe
+# ../../Apps/harbour/locales/sv.Osysharp.People.osy:313: Describe
+# ../../Apps/harbour/locales/sv.Osysharp.People.osy:315: Describe
+# ../../Apps/harbour/locales/sv.Osysharp.People.osy:317: Describe
+# ../../Apps/harbour/locales/sv.Osysharp.People.osy:319: Describe
+# ../../Apps/harbour/locales/sv.Osysharp.People.osy:321: Describe
+# ../../Apps/harbour/locales/sv.Osysharp.People.osy:323: Describe
+# ../../Apps/harbour/locales/sv.Osysharp.People.osy:325: Describe
+# ../../Apps/harbour/locales/sv.Osysharp.People.osy:327: Describe
+# ../../Apps/harbour/locales/sv.Osysharp.People.osy:329: Describe
+# ../../Apps/harbour/locales/sv.Osysharp.People.osy:331: Describe
+# ../../Apps/harbour/locales/sv.Osysharp.People.osy:333: Describe
+# ../../Apps/harbour/locales/sv.Osysharp.People.osy:335: Describe
+# ../../Apps/harbour/locales/sv.Osysharp.People.osy:337: Describe
+# ../../Apps/harbour/locales/sv.Osysharp.People.osy:339: Describe
+# ../../Apps/harbour/locales/sv.osy:240: CopyInByAddress
+# ../../Apps/harbour/locales/sv.osy:241: CopyInByAddress
+# ../../Apps/harbour/locales/sv.osy:2553: UncopySeat
+# ../../Apps/harbour/locales/sv.osy:2554: UncopySeat
+# ../../Apps/harbour/model/Look/DeskKeys.osy:36: Write
+# ../../Apps/harbour/model/Look/DeskKeys.osy:39: Write
+# ../../Apps/harbour/model/Problems/DeskProblems.osy:131: Write
+# ../../Apps/harbour/model/Tickets/DeskReplies.osy:110: OwnFiles
+# ../../Apps/harbour/model/Tickets/Ticket.Work.osy:99: Record
+# ../../Apps/harbour/model/Tickets/TicketActions.osy:121: Write
+# ../../Docs/reference/ui/conversations-kit.md:11: CopyIn
+# ../../Docs/reference/ui/conversations-kit.md:11: CopyInByAddress
+# ../../Docs/reference/ui/conversations-kit.md:11: Uncopy
+# ../../Docs/reference/ui/conversations-kit.md:12: CopiedOn
+# ../../Docs/reference/ui/conversations-kit.md:12: SplitOff
+# ../../Docs/reference/ui/conversations-kit.md:12: UncopySeat
+# ../../Docs/reference/ui/conversations-kit.md:14: StartSideConversation
+# ../../Docs/reference/ui/conversations-kit.md:14: StartSideConversationTo
+# ../../Docs/reference/ui/conversations-kit.md:15: SetSideDone
+# ../../Docs/reference/ui/conversations-kit.md:15: SideConversationsOf
+# ../../Docs/reference/ui/conversations-kit.md:20: ApproveDraft
+# ../../Docs/reference/ui/conversations-kit.md:20: MarkRead
+# ../../Docs/reference/ui/conversations-kit.md:20: Post
+# ../../Docs/reference/ui/conversations-kit.md:20: Record
+# ../../Docs/reference/ui/conversations-kit.md:20: SeatAi
+# ../../Docs/reference/ui/conversations-kit.md:20: StartConversation
+# ../../Docs/reference/ui/conversations-kit.md:20: Unread
+# ../../Docs/reference/ui/conversations-kit.md:25: ContinueHere
+# ../../Docs/reference/ui/conversations-kit.md:26: MergeParties
+# ../../Docs/reference/ui/conversations-kit.md:26: ProbablyTheSame
+# ../../Docs/reference/ui/conversations-kit.md:26: UnmergeParties
+# ../../Docs/reference/ui/conversations-kit.md:27: LinkSignedInAccount
+# ../../Docs/reference/ui/conversations-kit.md:27: ProveAddress
+# ../../Docs/reference/ui/conversations-kit.md:27: SendAddressCode
+# ../../Docs/reference/ui/conversations-kit.md:32: LanguageStatusOf
+# ../../Docs/reference/ui/conversations-kit.md:32: TakeDown
+# ../../Docs/reference/ui/conversations-kit.md:32: TranslateAgain
+# ../../Docs/reference/ui/conversations-kit.md:34: MarkFileAbout
+# ../../Docs/reference/ui/conversations-kit.md:35: ExportPartyData
+# ../../Docs/reference/ui/conversations-kit.md:35: KeepUpload
+# ../../Docs/reference/ui/conversations-kit.md:36: Highlight
+# ../../Docs/reference/ui/conversations-kit.md:36: PreviewOf
+# ../../demo/chat-room/model/room/chat.osy:52: Post
+# ../../demo/ember/model/pages/shell.osy:123: Unread
+# model/Attachments.osy:101: Attach
+# model/Channels.osy:488: Record
+# model/Components.osy:457: Write
+# model/Conversation.osy:125: Unread
+# model/Proofs.osy:234: LinkSignedInAccount
+
+## homes — name, kind, home, as; why; how many references name it
+AccountParty                function  -> ConversationParties static              # pinned · 1 reference in 1 file
+AnsweredSince               function  -> Conversation        instance (conversation) # first parameter · 6 references in 3 files
+ApplyLanguage               function  -> Message             instance (message)  # first parameter · 3 references in 2 files
+ApproveDraft                function  -> Message             instance (draft)    # first parameter · 3 references in 3 files
+Attach                      function  -> Message             instance (message)  # first parameter · 3 references in 1 file
+AttachReceived              function  -> Message             instance (message)  # first parameter · 1 reference in 1 file
+BodyOf                      function  -> BodySegment         static              # pinned · 1 reference in 1 file
+ByConversation              function  -> ConversationHit     static              # pinned · 2 references in 1 file
+CallerParty                 function  -> ConversationParties static              # pinned · 1 reference in 1 file
+CallersSeat                 function  -> Conversation        instance (conversation) # first parameter · 5 references in 2 files
+ChannelFor                  function  -> ConversationChannels static              # pinned · 10 references in 4 files
+ChannelReaching             function  -> ConversationChannels static              # pinned · 7 references in 5 files
+ChatMailNotice              function  -> WidgetWords         static              # pinned · 1 reference in 1 file
+ChatPath                    function  -> WidgetWords         static              # pinned · 1 reference in 1 file
+ChatWidgetWords             function  -> WidgetWords         static              # pinned · 3 references in 2 files
+CheckSize                   function  -> MessageAttachment   static              # pinned · 2 references in 1 file
+ClaimAddress                function  -> Party               instance (party)    # first parameter · 2 references in 2 files
+ContinueHere                function  -> ConversationParties static              # pinned · 4 references in 2 files
+ContinueLinkFor             function  -> Participant         instance (seat)     # first parameter · 1 reference in 1 file
+ConversationEventLines      function  -> EventLine           static              # returns its type · 8 references in 3 files
+ConversationReply           function  -> Conversation        instance (conversation) # first parameter · 19 references in 8 files
+ConversationsOfParty        function  -> Party               instance (party)    # first parameter · 3 references in 2 files
+CopiedOn                    function  -> CopiedPerson        static              # pinned · 4 references in 1 file
+CopyIn                      function  -> Conversation        instance (conversation) # first parameter · 3 references in 3 files
+CopyInByAddress             function  -> Conversation        static              # names it most · 6 references in 1 file
+CustomerLanguageOf          function  -> Conversation        instance (conversation) # first parameter · 1 reference in 1 file
+DeliveryOf                  function  -> MessageDelivery     static              # pinned · 1 reference in 1 file
+DeliveryReport              function  -> MessageDelivery     static              # names it most · 4 references in 4 files
+Describe                    function  -> FileSeen            static              # pinned · 3 references in 3 files
+DoLanguageWork              function  -> Message             instance (message)  # first parameter · 1 reference in 1 file
+EraseCanonicalCopies        function  -> PartyErasure        instance (e)        # its one caller · 1 reference in 1 file
+EraseDeskWordsBeside        function  -> PartyErasure        instance (e)        # its one caller · 1 reference in 1 file
+EraseFilesAbout             function  -> Message             instance (m)        # first parameter · 1 reference in 1 file
+EraseFilesOf                function  -> Message             instance (m)        # first parameter · 2 references in 1 file
+EraseIdentity               function  -> PartyErasure        instance (e)        # its one caller · 1 reference in 1 file
+EraseOriginal               function  -> Message             instance (m)        # first parameter · 2 references in 1 file
+EraseWords                  function  -> PartyErasure        instance (e)        # its one caller · 1 reference in 1 file
+ErasedText                  function  -> ConversationWords   static              # pinned · 4 references in 2 files
+EventLineOf                 function  -> ConversationEvent   static              # names it most · 3 references in 2 files
+EventWords                  function  -> ConversationEvent   instance (happened) # first parameter · 21 references in 11 files
+ExpireConversation          function  -> PartyErasure        instance (e)        # its one caller · 1 reference in 1 file
+ExportPartyData             function  -> Party               instance (party)    # first parameter · 4 references in 3 files
+ExportPartyDataAsJson       function  -> Party               instance (party)    # first parameter · 1 reference in 1 file
+ExtensionOf                 function  -> FileSeen            static              # pinned · 1 reference in 1 file
+FilesFor                    function  -> MessageAttachment   static              # returns its type · 2 references in 1 file
+FilesOf                     function  -> Message             instance (message)  # first parameter · 1 reference in 1 file
+FirstLineOf                 function  -> ConversationWords   static              # pinned · 1 reference in 1 file
+FollowUpLater               function  -> ChatFollowUps       static              # pinned · 1 reference in 1 file
+HappenedAt                  function  -> Conversation        instance (conversation) # first parameter · 1 reference in 1 file
+Highlight                   function  -> CodeLine            static              # pinned · 3 references in 3 files
+IdsIn                       function  -> PartyMerge          static              # its users · 4 references in 1 file
+InitialsOf                  function  -> ConversationWords   static              # pinned · 1 reference in 1 file
+IsExpired                   function  -> Conversation        instance (c)        # first parameter · 7 references in 3 files
+IsInThread                  function  -> Conversation        instance (conversation) # first parameter · 1 reference in 1 file
+IsText                      function  -> FileSeen            static              # pinned · 1 reference in 1 file
+KeepUpload                  function  -> PendingFile         static              # pinned · 18 references in 4 files
+KeywordsOf                  function  -> CodeLine            static              # pinned · 1 reference in 1 file
+LanguageNameOf              function  -> ConversationWords   static              # pinned · 9 references in 2 files
+LanguageNamed               function  -> BodySegment         static              # pinned · 1 reference in 1 file
+LanguageOfExtension         function  -> FileSeen            static              # pinned · 2 references in 2 files
+LanguagePending             function  -> Message             instance (message)  # first parameter · 1 reference in 1 file
+LanguageStatusOf            function  -> LanguageStatus      static              # pinned · 10 references in 4 files
+LanguageWorkEnded           function  -> Message             instance (message)  # first parameter · 2 references in 1 file
+LinesOf                     function  -> CodeLine            static              # pinned · 2 references in 2 files
+LinkSignedInAccount         function  -> ConversationParties static              # pinned · 4 references in 2 files
+MagicType                   function  -> FileSeen            static              # pinned · 1 reference in 1 file
+MarkConversationRead        function  -> Conversation        static              # names it most · 6 references in 4 files
+MarkFileAbout               function  -> MessageAttachment   instance (attachment) # first parameter · 1 reference in 1 file
+MarkRead                    function  -> Conversation        instance (conversation) # first parameter · 3 references in 3 files
+MarkReadUpTo                function  -> Conversation        instance (conversation) # first parameter · 2 references in 1 file
+MatchConversation           function  -> Conversation        static              # returns its type · 2 references in 1 file
+Megabytes                   function  -> ConversationWords   static              # pinned · 6 references in 2 files
+MergeIntoParty              function  -> ConversationParties static              # pinned · 3 references in 3 files
+MergeParties                function  -> Party               instance (kept)     # first parameter · 5 references in 3 files
+MySeat                      function  -> Conversation        instance (conversation) # first parameter · 3 references in 2 files
+Names                       function  -> ConversationEvent   instance (merged)   # first parameter · 2 references in 1 file
+NewProofCode                function  -> PointCheck          static              # its users · 1 reference in 1 file
+NormalisedPoint             function  -> ContactPoint        static              # pinned · 1 reference in 1 file
+NoteSideAnswer              function  -> Conversation        instance (side)     # first parameter · 2 references in 2 files
+OpenConversation            function  -> Party               instance (with)     # first parameter · 34 references in 16 files
+OpenThread                  function  -> ConversationOpening static              # pinned · 1 reference in 1 file
+OtherSide                   function  -> TypingSignal        static              # pinned · 1 reference in 1 file
+OwnFiles                    function  -> MessageAttachment   static              # pinned · 6 references in 4 files
+PartyCardFor                function  -> Party               instance (party)    # first parameter · 2 references in 2 files
+PartyCardOf                 function  -> PartyCardFacts      static              # pinned · 6 references in 2 files
+PartyKnownBy                function  -> ConversationParties static              # pinned · 2 references in 2 files
+PartyNameOf                 function  -> Party               instance (p)        # first parameter · 16 references in 3 files
+PartyReachedBy              function  -> ConversationParties static              # pinned · 3 references in 3 files
+PassesLuhn                  function  -> ConversationRedactor static              # its users · 1 reference in 1 file
+Post                        function  -> Conversation        instance (conversation) # first parameter · 92 references in 30 files
+PreviewOf                   function  -> AttachmentPreview   static              # pinned · 3 references in 2 files
+ProbablyTheSame             function  -> Party               instance (party)    # first parameter · 2 references in 2 files
+ProofFingerprint            function  -> PointCheck          static              # its users · 2 references in 1 file
+ProveAddress                function  -> PointCheck          static              # names it most · 5 references in 3 files
+ProvePoint                  function  -> ContactPoint        instance (point)    # first parameter · 1 reference in 1 file
+Push                        function  -> CodeLine            static              # pinned · 20 references in 1 file
+QueueDeliveries             function  -> Message             instance (message)  # first parameter · 1 reference in 1 file
+ReachOn                     function  -> Party               instance (party)    # first parameter · 4 references in 3 files
+ReadyTranslator             function  -> ConversationTranslation static              # pinned · 1 reference in 1 file
+ReceiveInbound              function  -> ConversationChannels static              # pinned · 20 references in 10 files
+Record                      function  -> Conversation        instance (conversation) # first parameter · 28 references in 10 files
+RegisterThreadKey           function  -> Conversation        instance (conversation) # first parameter · 2 references in 1 file
+RenderForCustomers          function  -> Message             instance (message)  # first parameter · 1 reference in 1 file
+RenderingsFor               function  -> MessageText         static              # returns its type · 2 references in 1 file
+ReplyAsCustomer             function  -> Message             static              # returns its type · 4 references in 4 files
+ReplyFromDesk               function  -> Message             static              # returns its type · 5 references in 2 files
+SafeFileName                function  -> MessageAttachment   static              # pinned · 2 references in 1 file
+SameLanguage                function  -> MessageText         static              # pinned · 5 references in 1 file
+SearchConversations         function  -> ConversationHit     static              # pinned · 6 references in 3 files
+SeatAi                      function  -> Conversation        instance (conversation) # first parameter · 1 reference in 1 file
+SeatMember                  function  -> Conversation        instance (conversation) # first parameter · 5 references in 4 files
+SeatParty                   function  -> Conversation        instance (conversation) # first parameter · 1 reference in 1 file
+SegmentsOf                  function  -> BodySegment         static              # pinned · 3 references in 2 files
+SendAddressCode             function  -> PointCheck          static              # names it most · 4 references in 3 files
+SentenceFor                 function  -> EventLine           static              # pinned · 2 references in 1 file
+SetSideDone                 function  -> Conversation        instance (side)     # first parameter · 1 reference in 1 file
+SetSideDoneById             function  -> Conversation        static              # names it most · 3 references in 2 files
+ShownFor                    function  -> MessageText         static              # names it most · 4 references in 1 file
+SideConversationLineOf      function  -> SideConversationLine static              # pinned · 1 reference in 1 file
+SideConversationsOf         function  -> SideConversationLine static              # pinned · 6 references in 2 files
+SideLine                    function  -> SideConversationLine static              # pinned · 2 references in 1 file
+SignedAs                    function  -> Conversation        static              # its users · 1 reference in 1 file
+SimilarConversations        function  -> Conversation        instance (conversation) # first parameter · 2 references in 2 files
+SplitOff                    function  -> Message             instance (message)  # first parameter · 7 references in 3 files
+StartConversation           function  -> Conversation        static              # returns its type · 21 references in 12 files
+StartFromWidget             function  -> Conversation        static              # pinned · 3 references in 2 files
+StartSideConversation       function  -> Conversation        instance (parent)   # first parameter · 13 references in 3 files
+StartSideConversationTo     function  -> Conversation        static              # pinned · 5 references in 4 files
+Survivor                    function  -> Party               instance (party)    # first parameter · 20 references in 11 files
+TakeDown                    function  -> Conversation        instance (conversation) # first parameter · 3 references in 2 files
+TextSentIn                  function  -> Message             instance (message)  # first parameter · 3 references in 2 files
+TranslateAgain              function  -> MessageLanguageWork static              # names it most · no references
+TranslateConversationAgain  function  -> Conversation        static              # pinned · 3 references in 2 files
+TranslatorNotReady          function  -> ConversationTranslation static              # pinned · 1 reference in 1 file
+TypeOfExtension             function  -> FileSeen            static              # pinned · 2 references in 1 file
+TypingIn                    function  -> Conversation        instance (conversation) # first parameter · 3 references in 2 files
+TypingInConversation        function  -> Conversation        static              # names it most · 3 references in 1 file
+Uncopy                      function  -> Participant         instance (seat)     # first parameter · 2 references in 2 files
+UncopySeat                  function  -> Participant         static              # names it most · 3 references in 1 file
+UnmergeParties              function  -> PartyMerge          static              # names it most · 4 references in 4 files
+Unread                      function  -> Conversation        instance (conversation) # first parameter · 8 references in 3 files
+UnreadToMail                function  -> Participant         instance (seat)     # first parameter · 2 references in 2 files
+VisitorParty                function  -> ConversationParties static              # pinned · 4 references in 4 files
+WhatIs                      function  -> FileSeen            static              # pinned · 3 references in 1 file
+Write                       function  -> Conversation        instance (conversation) # first parameter · 2 references in 1 file
+WriteInbound                function  -> Conversation        instance (conversation) # first parameter · 3 references in 1 file
+
+## beside — a workflow stays its own type, in its tracked entity's file
+AddressProof                workflow  -> PointCheck          # it tracks PointCheck; a workflow stays its own type
+ConversationDelivery        workflow  -> MessageDelivery     # it tracks MessageDelivery; a workflow stays its own type
+ConversationSplitting       workflow  -> ConversationSplit   # it tracks ConversationSplit; a workflow stays its own type
+MessageLanguage             workflow  -> MessageLanguageWork # it tracks MessageLanguageWork; a workflow stays its own type
+PartyErasing                workflow  -> PartyErasure        # it tracks PartyErasure; a workflow stays its own type
+PartyMerging                workflow  -> PartyMerge          # it tracks PartyMerge; a workflow stays its own type
+SideAnswerNoting            workflow  -> SideAnswerNote      # it tracks SideAnswerNote; a workflow stays its own type
+WebFollowUp                 workflow  -> Participant         # it tracks Participant; a workflow stays its own type
+
+## files — each goes to a file of its own, named after it, beside the one it leaves (the layout: a file is about one thing)
+AttachmentKind              enum      -> model/AttachmentKind.osy # from model/Attachments.osy
+MessageAttachment           entity    -> model/MessageAttachment.osy # from model/Attachments.osy
+InboundFile                 class     -> model/InboundFile.osy   # from model/Attachments.osy
+OutboundFile                class     -> model/OutboundFile.osy  # from model/Attachments.osy
+FileSeen                    class     -> model/FileSeen.osy      # from model/Attachments.osy
+PendingFile                 class     -> model/PendingFile.osy   # from model/Attachments.osy
+AttachmentPreview           class     -> model/AttachmentPreview.osy # from model/Attachments.osy
+OutboundMessage             class     -> model/OutboundMessage.osy # from model/Channels.osy
+InboundMessage              class     -> model/InboundMessage.osy # from model/Channels.osy
+InboundResult               class     -> model/InboundResult.osy # from model/Channels.osy
+IConversationChannel        interface -> model/IConversationChannel.osy # from model/Channels.osy
+DeliveryState               enum      -> model/DeliveryState.osy # from model/Channels.osy
+DeliveryOutcome             enum      -> model/DeliveryOutcome.osy # from model/Channels.osy
+MessageDelivery             entity    -> model/MessageDelivery.osy # from model/Channels.osy
+ConversationThreadKey       entity    -> model/ConversationThreadKey.osy # from model/Channels.osy
+ConversationDelivery        workflow  -> model/MessageDelivery.osy # from model/Channels.osy
+CodeTokenKind               enum      -> model/CodeTokenKind.osy # from model/Code.osy
+CodeToken                   class     -> model/CodeToken.osy     # from model/Code.osy
+CodeLine                    class     -> model/CodeLine.osy      # from model/Code.osy
+BodySegment                 class     -> model/BodySegment.osy   # from model/Code.osy
+ConversationBubble          component -> model/ConversationBubble.osy # from model/Components.osy
+AiMark                      component -> model/AiMark.osy        # from model/Components.osy
+AiDraftedNote               component -> model/AiDraftedNote.osy # from model/Components.osy
+ConversationLanguageNotice  component -> model/ConversationLanguageNotice.osy # from model/Components.osy
+ConversationTranscript      component -> model/ConversationTranscript.osy # from model/Components.osy
+TranscriptEvent             component -> model/TranscriptEvent.osy # from model/Components.osy
+ConversationThread          component -> model/ConversationThread.osy # from model/Components.osy
+ThreadMessage               component -> model/ThreadMessage.osy # from model/Components.osy
+ThreadEvent                 component -> model/ThreadEvent.osy   # from model/Components.osy
+ConversationComposer        component -> model/ConversationComposer.osy # from model/Components.osy
+ConversationPresenceChip    component -> model/ConversationPresenceChip.osy # from model/Components.osy
+ConversationDeskSeats       component -> model/ConversationDeskSeats.osy # from model/Components.osy
+ConversationWidget          component -> model/ConversationWidget.osy # from model/Components.osy
+ConversationLauncher        component -> model/ConversationLauncher.osy # from model/Components.osy
+ConversationProveAddress    component -> model/ConversationProveAddress.osy # from model/Components.osy
+PartyCard                   component -> model/PartyCard.osy     # from model/Components.osy
+ConversationContinueLink    class     -> model/ConversationContinueLink.osy # from model/Continuation.osy
+FollowUpReply               class     -> model/FollowUpReply.osy # from model/Continuation.osy
+ConversationCopy            class     -> model/ConversationCopy.osy # from model/Continuation.osy
+WidgetWords                 class     -> model/WidgetWords.osy   # from model/Continuation.osy
+ParticipantRole             enum      -> model/ParticipantRole.osy # from model/Conversation.osy
+FollowUpState               enum      -> model/FollowUpState.osy # from model/Conversation.osy
+TextFormat                  enum      -> model/TextFormat.osy    # from model/Conversation.osy
+EntryVisibility             enum      -> model/EntryVisibility.osy # from model/Conversation.osy
+Participant                 entity    -> model/Participant.osy   # from model/Conversation.osy
+WebFollowUp                 workflow  -> model/Participant.osy   # from model/Conversation.osy
+ErasureState                enum      -> model/ErasureState.osy  # from model/Erasure.osy
+ErasureReach                enum      -> model/ErasureReach.osy  # from model/Erasure.osy
+ErasureCause                enum      -> model/ErasureCause.osy  # from model/Erasure.osy
+PartyErasure                entity    -> model/PartyErasure.osy  # from model/Erasure.osy
+ExportedMessage             class     -> model/ExportedMessage.osy # from model/Erasure.osy
+PartyExport                 class     -> model/PartyExport.osy   # from model/Erasure.osy
+PartyErasing                workflow  -> model/PartyErasure.osy  # from model/Erasure.osy
+CodeView                    component -> model/CodeView.osy      # from model/Files.osy
+MessageBody                 component -> model/MessageBody.osy   # from model/Files.osy
+MessageFiles                component -> model/MessageFiles.osy  # from model/Files.osy
+AttachmentCard              component -> model/AttachmentCard.osy # from model/Files.osy
+PendingFiles                component -> model/PendingFiles.osy  # from model/Files.osy
+ConversationsSetup          class     -> model/ConversationsSetup.osy # from model/Functions.osy
+ConversationEvents          class     -> model/ConversationEvents.osy # from model/Functions.osy
+EventLine                   class     -> model/EventLine.osy     # from model/Functions.osy
+ConversationOpening         class     -> model/ConversationOpening.osy # from model/Functions.osy
+IConversationTranslator     interface -> model/IConversationTranslator.osy # from model/Language.osy
+GlossaryTerm                class     -> model/GlossaryTerm.osy  # from model/Language.osy
+ConversationRedactor        class     -> model/ConversationRedactor.osy # from model/Language.osy
+LanguageWorkState           enum      -> model/LanguageWorkState.osy # from model/Language.osy
+MessageLanguageWork         entity    -> model/MessageLanguageWork.osy # from model/Language.osy
+LanguageStatus              class     -> model/LanguageStatus.osy # from model/Language.osy
+ShownText                   class     -> model/ShownText.osy     # from model/Language.osy
+MessageLanguage             workflow  -> model/MessageLanguageWork.osy # from model/Language.osy
+ConversationHit             class     -> model/ConversationHit.osy # from model/Memory.osy
+MergeState                  enum      -> model/MergeState.osy    # from model/Merges.osy
+PartyMerge                  entity    -> model/PartyMerge.osy    # from model/Merges.osy
+PartyCardPoint              class     -> model/PartyCardPoint.osy # from model/Merges.osy
+PartyCardSuggestion         class     -> model/PartyCardSuggestion.osy # from model/Merges.osy
+PartyCardMerge              class     -> model/PartyCardMerge.osy # from model/Merges.osy
+PartyCardFacts              class     -> model/PartyCardFacts.osy # from model/Merges.osy
+PartyMerging                workflow  -> model/PartyMerge.osy    # from model/Merges.osy
+ConversationFrame           component -> model/ConversationFrame.osy # from model/Pages.osy
+ConversationContinue        component -> model/ConversationContinue.osy # from model/Pages.osy
+ConversationContinuePage    component -> model/ConversationContinuePage.osy # from model/Pages.osy
+ConversationChatPage        component -> model/ConversationChatPage.osy # from model/Pages.osy
+IsConversationStaff         policy    -> model/IsConversationStaff.osy # from model/Parties.osy
+ContactPointKind            enum      -> model/ContactPointKind.osy # from model/Parties.osy
+VerificationMethod          enum      -> model/VerificationMethod.osy # from model/Parties.osy
+Party                       entity    -> model/Party.osy         # from model/Parties.osy
+ContactPoint                entity    -> model/ContactPoint.osy  # from model/Parties.osy
+PartyKinds                  class     -> model/PartyKinds.osy    # from model/Parties.osy
+ProofState                  enum      -> model/ProofState.osy    # from model/Proofs.osy
+PointCheck                  entity    -> model/PointCheck.osy    # from model/Proofs.osy
+AddressProof                workflow  -> model/PointCheck.osy    # from model/Proofs.osy
+CopiedPerson                class     -> model/CopiedPerson.osy  # from model/Relations.osy
+SplitState                  enum      -> model/SplitState.osy    # from model/Relations.osy
+ConversationSplit           entity    -> model/ConversationSplit.osy # from model/Relations.osy
+ConversationSplitting       workflow  -> model/ConversationSplit.osy # from model/Relations.osy
+SideConversationCard        component -> model/SideConversationCard.osy # from model/SideCards.osy
+SideConversationStarter     component -> model/SideConversationStarter.osy # from model/SideCards.osy
+SideAnswerState             enum      -> model/SideAnswerState.osy # from model/Sides.osy
+SideAnswerNote              entity    -> model/SideAnswerNote.osy # from model/Sides.osy
+SideConversationLine        class     -> model/SideConversationLine.osy # from model/Sides.osy
+SideAnswerNoting            workflow  -> model/SideAnswerNote.osy # from model/Sides.osy
+MessageDirection            enum      -> model/MessageDirection.osy # from model/Timeline.osy
+TextSource                  enum      -> model/TextSource.osy    # from model/Timeline.osy
+ConversationEntry           entity    -> model/ConversationEntry.osy # from model/Timeline.osy
+Message                     entity    -> model/Message.osy       # from model/Timeline.osy
+ConversationEvent           entity    -> model/ConversationEvent.osy # from model/Timeline.osy
+MessageText                 entity    -> model/MessageText.osy   # from model/Timeline.osy
+
+## stays
+AiDraftedNote               component # a type of its own
+AiMark                      component # a type of its own
+AttachmentCard              component # a type of its own
+AttachmentKind              enum      # an enum keeps its name and place (it may type a stored field)
+AttachmentPreview           class     # a class the plan gives members stays its own type
+BodySegment                 class     # a class the plan gives members stays its own type
+ChatFollowUps               class     # a class with behaviour stays its own type
+CodeLine                    class     # a class the plan gives members stays its own type
+CodeToken                   class     # kept a type of its own: your `keep` line
+CodeTokenKind               enum      # an enum keeps its name and place (it may type a stored field)
+CodeView                    component # a type of its own
+ContactPoint                entity    # a type of its own
+ContactPointKind            enum      # an enum keeps its name and place (it may type a stored field)
+Conversation                entity    # a type of its own
+ConversationAccess          class     # a class with behaviour stays its own type
+ConversationBubble          component # a type of its own
+ConversationChannels        class     # a class with behaviour stays its own type
+ConversationChatPage        component # a type of its own
+ConversationComposer        component # a type of its own
+ConversationContinue        component # a type of its own
+ConversationContinueLink    class     # kept a type of its own: your `keep` line
+ConversationContinuePage    component # a type of its own
+ConversationCopy            class     # a class with behaviour stays its own type
+ConversationDeskSeats       component # a type of its own
+ConversationEntry           entity    # a type of its own
+ConversationEvent           entity    # a type of its own
+ConversationEvents          class     # a class with behaviour stays its own type
+ConversationFrame           component # a type of its own
+ConversationHit             class     # a class the plan gives members stays its own type
+ConversationLanguageNotice  component # a type of its own
+ConversationLauncher        component # a type of its own
+ConversationOpening         class     # a class the plan gives members stays its own type
+ConversationParties         class     # a class with behaviour stays its own type
+ConversationPresenceChip    component # a type of its own
+ConversationProveAddress    component # a type of its own
+ConversationRedactor        class     # a class with behaviour stays its own type
+ConversationSeat            class     # kept a type of its own: your `keep` line
+ConversationSplit           entity    # a type of its own
+ConversationThread          component # a type of its own
+ConversationThreadKey       entity    # a type of its own
+ConversationTranscript      component # a type of its own
+ConversationTranslation     class     # a class with behaviour stays its own type
+ConversationWidget          component # a type of its own
+ConversationWords           class     # a class with behaviour stays its own type
+ConversationsSetup          class     # its full name is a stored key — `Osysharp.Conversations.ConversationsSetup.<Field>` keys the organization's policy rules and their exceptions — and no migration line renames one
+CopiedPerson                class     # a class the plan gives members stays its own type
+DeliveryOutcome             enum      # an enum keeps its name and place (it may type a stored field)
+DeliveryState               enum      # an enum keeps its name and place (it may type a stored field)
+EntryVisibility             enum      # an enum keeps its name and place (it may type a stored field)
+ErasureCause                enum      # an enum keeps its name and place (it may type a stored field)
+ErasureReach                enum      # an enum keeps its name and place (it may type a stored field)
+ErasureState                enum      # an enum keeps its name and place (it may type a stored field)
+EventLine                   class     # a class the plan gives members stays its own type
+ExportedMessage             class     # kept a type of its own: your `keep` line
+FileSeen                    class     # a class the plan gives members stays its own type
+FollowUpReply               class     # kept a type of its own: your `keep` line
+FollowUpState               enum      # an enum keeps its name and place (it may type a stored field)
+GlossaryTerm                class     # kept a type of its own: your `keep` line
+IConversationChannel        interface # an interface stays its own type
+IConversationTranslator     interface # an interface stays its own type
+InboundFile                 class     # kept a type of its own: your `keep` line
+InboundMessage              class     # kept a type of its own: your `keep` line
+InboundResult               class     # kept a type of its own: your `keep` line
+IsConversationStaff         policy    # a virtual or supplied policy is answered by its top-level name; it stays (design §2.3)
+IsCustomer                  policy    # already a member
+IsCustomerIn                policy    # already a member
+IsCustomerParty             policy    # already a member
+IsMySeat                    policy    # already a member
+IsParty                     policy    # already a member
+LanguageStatus              class     # a class the plan gives members stays its own type
+LanguageWorkState           enum      # an enum keeps its name and place (it may type a stored field)
+MergeState                  enum      # an enum keeps its name and place (it may type a stored field)
+Message                     entity    # a type of its own
+MessageAttachment           entity    # a type of its own
+MessageBody                 component # a type of its own
+MessageDelivery             entity    # a type of its own
+MessageDirection            enum      # an enum keeps its name and place (it may type a stored field)
+MessageFiles                component # a type of its own
+MessageLanguageWork         entity    # a type of its own
+MessageText                 entity    # a type of its own
+OutboundFile                class     # kept a type of its own: your `keep` line
+OutboundMessage             class     # kept a type of its own: your `keep` line
+Participant                 entity    # a type of its own
+ParticipantRole             enum      # an enum keeps its name and place (it may type a stored field)
+Party                       entity    # a type of its own
+PartyCard                   component # a type of its own
+PartyCardFacts              class     # a class the plan gives members stays its own type
+PartyCardMerge              class     # kept a type of its own: your `keep` line
+PartyCardPoint              class     # kept a type of its own: your `keep` line
+PartyCardSuggestion         class     # kept a type of its own: your `keep` line
+PartyErasure                entity    # a type of its own
+PartyExport                 class     # kept a type of its own: your `keep` line
+PartyKinds                  class     # a class with behaviour stays its own type
+PartyMerge                  entity    # a type of its own
+PendingFile                 class     # a class the plan gives members stays its own type
+PendingFiles                component # a type of its own
+PointCheck                  entity    # a type of its own
+ProofState                  enum      # an enum keeps its name and place (it may type a stored field)
+ShownText                   class     # kept a type of its own: your `keep` line
+SideAnswerNote              entity    # a type of its own
+SideAnswerState             enum      # an enum keeps its name and place (it may type a stored field)
+SideConversationCard        component # a type of its own
+SideConversationLine        class     # a class the plan gives members stays its own type
+SideConversationStarter     component # a type of its own
+SplitState                  enum      # an enum keeps its name and place (it may type a stored field)
+TextFormat                  enum      # an enum keeps its name and place (it may type a stored field)
+TextSource                  enum      # an enum keeps its name and place (it may type a stored field)
+ThreadEvent                 component # a type of its own
+ThreadMessage               component # a type of its own
+TranscriptEvent             component # a type of its own
+TypingSignal                class     # a class the plan gives members stays its own type
+VerificationMethod          enum      # an enum keeps its name and place (it may type a stored field)
+WidgetWords                 class     # a class the plan gives members stays its own type
+
+## ties — nothing is guessed: each stays where it is until you pin it
+
+## no home — nothing ties it to one of the folder's types; it stays
+
+## could be instance — its first parameter is its home, but it is published by name, a saga undo calls it, it has overloads, a caller passes null or it is [JudgedFor] a parameter, so it stays static
+
+## could be private — every reference is inside its home; the tool never narrows, a reviewer may (`private <Name>` under "pins")
+AccountParty
+EraseCanonicalCopies
+EraseDeskWordsBeside
+EraseIdentity
+EraseOriginal
+EraseWords
+ExpireConversation
+ExtensionOf
+HappenedAt
+IdsIn
+IsText
+KeywordsOf
+LanguageNamed
+MagicType
+NewProofCode
+PassesLuhn
+ProofFingerprint
+Push
+RenderForCustomers
+SetSideDone
+SideLine
+SignedAs
+TypeOfExtension
+WriteInbound
+
+## internal components — public, and drawn only by the package's own components: --apply writes `internal component` (a public component is the package's surface; draw it from an app, or name it in the package's docs, to keep it public)
+TranscriptEvent             # drawn only by ConversationTranscript
+ThreadMessage               # drawn only by ConversationThread
+ThreadEvent                 # drawn only by ConversationThread
+AttachmentCard              # drawn only by MessageFiles
+ConversationFrame           # drawn only by ConversationChatPage, ConversationContinuePage
+
+## pins
+pin AccountParty -> ConversationParties
+pin BodyOf -> BodySegment
+pin ByConversation -> ConversationHit
+pin CallerParty -> ConversationParties
+pin ChannelFor -> ConversationChannels
+pin ChannelReaching -> ConversationChannels
+pin ChatMailNotice -> WidgetWords
+pin ChatPath -> WidgetWords
+pin ChatWidgetWords -> WidgetWords
+pin CheckSize -> MessageAttachment
+pin ContinueHere -> ConversationParties
+pin CopiedOn -> CopiedPerson
+pin DeliveryOf -> MessageDelivery
+pin Describe -> FileSeen
+pin ErasedText -> ConversationWords
+pin ExtensionOf -> FileSeen
+pin FirstLineOf -> ConversationWords
+pin FollowUpLater -> ChatFollowUps
+pin Highlight -> CodeLine
+pin InitialsOf -> ConversationWords
+pin IsText -> FileSeen
+pin KeepUpload -> PendingFile
+pin KeywordsOf -> CodeLine
+pin LanguageNameOf -> ConversationWords
+pin LanguageNamed -> BodySegment
+pin LanguageOfExtension -> FileSeen
+pin LanguageStatusOf -> LanguageStatus
+pin LinesOf -> CodeLine
+pin LinkSignedInAccount -> ConversationParties
+pin MagicType -> FileSeen
+pin Megabytes -> ConversationWords
+pin MergeIntoParty -> ConversationParties
+pin NormalisedPoint -> ContactPoint
+pin OpenThread -> ConversationOpening
+pin OtherSide -> TypingSignal
+pin OwnFiles -> MessageAttachment
+pin PartyCardOf -> PartyCardFacts
+pin PartyKnownBy -> ConversationParties
+pin PartyReachedBy -> ConversationParties
+pin PreviewOf -> AttachmentPreview
+pin Push -> CodeLine
+pin ReadyTranslator -> ConversationTranslation
+pin ReceiveInbound -> ConversationChannels
+pin SafeFileName -> MessageAttachment
+pin SameLanguage -> MessageText
+pin SearchConversations -> ConversationHit
+pin SegmentsOf -> BodySegment
+pin SentenceFor -> EventLine
+pin SideConversationLineOf -> SideConversationLine
+pin SideConversationsOf -> SideConversationLine
+pin SideLine -> SideConversationLine
+pin StartFromWidget -> Conversation
+pin StartSideConversationTo -> Conversation
+pin TranslateConversationAgain -> Conversation
+pin TranslatorNotReady -> ConversationTranslation
+pin TypeOfExtension -> FileSeen
+pin VisitorParty -> ConversationParties
+pin WhatIs -> FileSeen
+keep CodeToken
+keep ConversationContinueLink
+keep ConversationSeat
+keep ExportedMessage
+keep FollowUpReply
+keep GlossaryTerm
+keep InboundFile
+keep InboundMessage
+keep InboundResult
+keep OutboundFile
+keep OutboundMessage
+keep PartyCardMerge
+keep PartyCardPoint
+keep PartyCardSuggestion
+keep PartyExport
+keep ShownText
+private AccountParty
+internal EraseCanonicalCopies
+internal EraseDeskWordsBeside
+internal EraseIdentity
+private EraseOriginal
+internal EraseWords
+internal ExpireConversation
+private ExtensionOf
+internal FollowUpLater
+private HappenedAt
+internal IdsIn
+private IsText
+private KeywordsOf
+private LanguageNamed
+private MagicType
+internal NewProofCode
+private PassesLuhn
+internal ProofFingerprint
+private Push
+private RenderForCustomers
+private SideLine
+private SignedAs
+private TypeOfExtension
+private WriteInbound
+
+## rename list — old name, the tool's proposal, the name it gets. Edit the third column to choose another.
+AccountParty                ConversationParties.AccountParty             ConversationParties.OfAccount                # yours
+AnsweredSince               conversation.AnsweredSince                   conversation.AnsweredSince
+ApplyLanguage               message.ApplyLanguage                        message.ApplyLanguage
+ApproveDraft                draft.ApproveDraft                           draft.ApproveDraft
+Attach                      message.Attach                               message.Attach
+AttachReceived              message.AttachReceived                       message.AttachReceived
+BodyOf                      BodySegment.BodyOf                           BodySegment.Read                             # needs a name: a lone preposition (`Of`); yours
+ByConversation              ConversationHit.ByConversation               ConversationHit.ByConversation
+CallerParty                 ConversationParties.CallerParty              ConversationParties.Caller                   # yours
+CallersSeat                 conversation.CallersSeat                     conversation.CallersSeat
+ChannelFor                  ConversationChannels.ChannelFor              ConversationChannels.ForKey                  # yours
+ChannelReaching             ConversationChannels.ChannelReaching         ConversationChannels.Reaching                # yours
+ChatMailNotice              WidgetWords.ChatMailNotice                   WidgetWords.MailNoticeNow                    # yours
+ChatPath                    WidgetWords.ChatPath                         WidgetWords.ChatPagePath                     # yours
+ChatWidgetWords             WidgetWords.ChatWidgetWords                  WidgetWords.Current                          # needs a name: one word (candidate `Chat`); yours
+CheckSize                   MessageAttachment.CheckSize                  MessageAttachment.CheckSize
+ClaimAddress                party.ClaimAddress                           party.ClaimAddress
+ContinueHere                ConversationParties.ContinueHere             ConversationParties.ContinueHere
+ContinueLinkFor             seat.ContinueLinkFor                         seat.ContinueLinkFor
+ConversationEventLines      EventLine.ConversationEventLines             EventLine.Recent                             # needs a name: another type's name (`Conversation`); yours
+ConversationReply           conversation.ConversationReply               conversation.Reply                           # needs a name: one word (candidate `Reply`); yours
+ConversationsOfParty        party.ConversationsOf                        party.ConversationsOf
+CopiedOn                    CopiedPerson.CopiedOn                        CopiedPerson.OnConversation                  # needs a name: a lone preposition (`On`); yours
+CopyIn                      conversation.CopyIn                          conversation.CopyIn
+CopyInByAddress             Conversation.CopyInByAddress                 Conversation.CopyInByAddress
+CustomerLanguageOf          conversation.CustomerLanguageOf              conversation.CustomerLanguageOf
+DeliveryOf                  MessageDelivery.DeliveryOf                   MessageDelivery.ForMessage                   # needs a name: a lone preposition (`Of`); yours
+DeliveryReport              MessageDelivery.DeliveryReport               MessageDelivery.Report                       # needs a name: one word (candidate `Report`); yours
+Describe                    FileSeen.Describe                            FileSeen.Describe
+DoLanguageWork              message.DoLanguageWork                       message.DoLanguageWork
+EraseCanonicalCopies        e.EraseCanonicalCopies                       e.EraseCanonicalCopies
+EraseDeskWordsBeside        e.EraseDeskWordsBeside                       e.EraseDeskWordsBeside
+EraseFilesAbout             m.EraseFilesAbout                            m.EraseFilesAbout
+EraseFilesOf                m.EraseFilesOf                               m.EraseFilesOf
+EraseIdentity               e.EraseIdentity                              e.EraseIdentity
+EraseOriginal               m.EraseOriginal                              m.EraseOriginal
+EraseWords                  e.EraseWords                                 e.EraseWords
+ErasedText                  ConversationWords.ErasedText                 ConversationWords.Erased                     # yours
+EventLineOf                 ConversationEvent.LineOf                     ConversationEvent.LineOf
+EventWords                  happened.EventWords                          happened.Sentence                            # needs a name: one word (candidate `Words`); yours
+ExpireConversation          e.ExpireConversation                         e.ExpireConversation
+ExportPartyData             party.ExportData                             party.ExportData
+ExportPartyDataAsJson       party.ExportDataAsJson                       party.ExportDataAsJson
+ExtensionOf                 FileSeen.ExtensionOf                         FileSeen.ExtensionOf
+FilesFor                    MessageAttachment.FilesFor                   MessageAttachment.FilesFor
+FilesOf                     message.FilesOf                              message.FilesOf
+FirstLineOf                 ConversationWords.FirstLineOf                ConversationWords.FirstLine                  # yours
+FollowUpLater               ChatFollowUps.FollowUpLater                  ChatFollowUps.AfterReply                     # yours
+HappenedAt                  conversation.HappenedAt                      conversation.HappenedAt
+Highlight                   CodeLine.Highlight                           CodeLine.Highlight
+IdsIn                       PartyMerge.IdsIn                             PartyMerge.IdsIn
+InitialsOf                  ConversationWords.InitialsOf                 ConversationWords.Initials                   # yours
+IsExpired                   c.IsExpired                                  c.IsExpired
+IsInThread                  conversation.IsInThread                      conversation.IsInThread
+IsText                      FileSeen.IsText                              FileSeen.IsText
+KeepUpload                  PendingFile.KeepUpload                       PendingFile.Keep                             # yours
+KeywordsOf                  CodeLine.KeywordsOf                          CodeLine.KeywordsOf
+LanguageNameOf              ConversationWords.LanguageNameOf             ConversationWords.LanguageName               # yours
+LanguageNamed               BodySegment.LanguageNamed                    BodySegment.LanguageNamed
+LanguageOfExtension         FileSeen.LanguageOfExtension                 FileSeen.LanguageOfExtension
+LanguagePending             message.LanguagePending                      message.LanguagePending
+LanguageStatusOf            LanguageStatus.LanguageStatusOf              LanguageStatus.Read                          # needs a name: a lone preposition (`Of`); yours
+LanguageWorkEnded           message.LanguageWorkEnded                    message.LanguageWorkEnded
+LinesOf                     CodeLine.LinesOf                             CodeLine.TextLines                           # needs a name: a lone preposition (`Of`); yours
+LinkSignedInAccount         ConversationParties.LinkSignedInAccount      ConversationParties.LinkSignedInAccount
+MagicType                   FileSeen.MagicType                           FileSeen.MagicType
+MarkConversationRead        Conversation.MarkRead                        Conversation.MarkReadById                    # yours
+MarkFileAbout               attachment.MarkFileAbout                     attachment.MarkFileAbout
+MarkRead                    conversation.MarkRead                        conversation.MarkRead
+MarkReadUpTo                conversation.MarkReadUpTo                    conversation.MarkReadUpTo
+MatchConversation           Conversation.MatchConversation               Conversation.Match                           # needs a name: one word (candidate `Match`); yours
+Megabytes                   ConversationWords.Megabytes                  ConversationWords.Megabytes
+MergeIntoParty              ConversationParties.MergeIntoParty           ConversationParties.MergeInto                # yours
+MergeParties                kept.MergeParties                            kept.Merge                                   # needs a name: one word (candidate `Merge`); yours
+MySeat                      conversation.MySeat                          conversation.MySeat
+Names                       merged.Names                                 merged.Names
+NewProofCode                PointCheck.NewProofCode                      PointCheck.NewProofCode
+NormalisedPoint             ContactPoint.NormalisedPoint                 ContactPoint.Normalised                      # yours
+NoteSideAnswer              side.NoteSideAnswer                          side.NoteSideAnswer
+OpenConversation            with.OpenConversation                        with.OpenConversation
+OpenThread                  ConversationOpening.OpenThread               ConversationOpening.Read                     # yours
+OtherSide                   TypingSignal.OtherSide                       TypingSignal.IsFromOtherSide                 # yours
+OwnFiles                    MessageAttachment.OwnFiles                   MessageAttachment.OwnFiles
+PartyCardFor                party.CardFor                                party.CardFor
+PartyCardOf                 PartyCardFacts.PartyCardOf                   PartyCardFacts.Read                          # needs a name: a lone preposition (`Of`); yours
+PartyKnownBy                ConversationParties.PartyKnownBy             ConversationParties.KnownBy                  # yours
+PartyNameOf                 p.NameOf                                     p.ShownName                                  # yours
+PartyReachedBy              ConversationParties.PartyReachedBy           ConversationParties.ReachedBy                # yours
+PassesLuhn                  ConversationRedactor.PassesLuhn              ConversationRedactor.PassesLuhn
+Post                        conversation.Post                            conversation.Send                            # needs a name: another type's name (`Post`); yours
+PreviewOf                   AttachmentPreview.PreviewOf                  AttachmentPreview.Read                       # needs a name: a lone preposition (`Of`); yours
+ProbablyTheSame             party.ProbablyTheSame                        party.ProbablyTheSame
+ProofFingerprint            PointCheck.ProofFingerprint                  PointCheck.ProofFingerprint
+ProveAddress                PointCheck.ProveAddress                      PointCheck.ProveAddress
+ProvePoint                  point.ProvePoint                             point.ProvePoint
+Push                        CodeLine.Push                                CodeLine.Push
+QueueDeliveries             message.QueueDeliveries                      message.QueueDeliveries
+ReachOn                     party.ReachOn                                party.ReachOn
+ReadyTranslator             ConversationTranslation.ReadyTranslator      ConversationTranslation.Ready                # yours
+ReceiveInbound              ConversationChannels.ReceiveInbound          ConversationChannels.Receive                 # yours
+Record                      conversation.Record                          conversation.Record
+RegisterThreadKey           conversation.RegisterThreadKey               conversation.RegisterThreadKey
+RenderForCustomers          message.RenderForCustomers                   message.RenderForCustomers
+RenderingsFor               MessageText.RenderingsFor                    MessageText.RenderingsFor
+ReplyAsCustomer             Message.ReplyAsCustomer                      Message.ReplyAsCustomer
+ReplyFromDesk               Message.ReplyFromDesk                        Message.ReplyFromDesk
+SafeFileName                MessageAttachment.SafeFileName               MessageAttachment.SafeName                   # yours
+SameLanguage                MessageText.SameLanguage                     MessageText.SameLanguage
+SearchConversations         ConversationHit.SearchConversations          ConversationHit.Search                       # yours
+SeatAi                      conversation.SeatAi                          conversation.SeatAi
+SeatMember                  conversation.SeatMember                      conversation.SeatMember
+SeatParty                   conversation.SeatParty                       conversation.SeatParty
+SegmentsOf                  BodySegment.SegmentsOf                       BodySegment.Split                            # needs a name: a lone preposition (`Of`); yours
+SendAddressCode             PointCheck.SendAddressCode                   PointCheck.SendAddressCode
+SentenceFor                 EventLine.SentenceFor                        EventLine.SentenceFor
+SetSideDone                 side.SetSideDone                             side.SetSideDone
+SetSideDoneById             Conversation.SetSideDoneById                 Conversation.SetSideDoneById
+ShownFor                    MessageText.ShownFor                         MessageText.ShownFor
+SideConversationLineOf      SideConversationLine.SideConversationLineOf  SideConversationLine.Read                    # needs a name: a lone preposition (`Of`); yours
+SideConversationsOf         SideConversationLine.ConversationsOf         SideConversationLine.Beside                  # yours
+SideLine                    SideConversationLine.SideLine                SideConversationLine.OfSide                  # needs a name: one word (candidate `Line`); yours
+SignedAs                    Conversation.SignedAs                        Conversation.SignedAs
+SimilarConversations        conversation.SimilarConversations            conversation.Similar                         # needs a name: one word (candidate `Similar`); yours
+SplitOff                    message.SplitOff                             message.SplitOff
+StartConversation           Conversation.StartConversation               Conversation.Start                           # needs a name: one word (candidate `Start`); yours
+StartFromWidget             Conversation.StartFromWidget                 Conversation.StartFromWidget
+StartSideConversation       parent.StartSide                             parent.StartSide
+StartSideConversationTo     Conversation.StartSideTo                     Conversation.StartSideTo
+Survivor                    party.Survivor                               party.Survivor
+TakeDown                    conversation.TakeDown                        conversation.TakeDown
+TextSentIn                  message.TextSentIn                           message.TextSentIn
+TranslateAgain              MessageLanguageWork.TranslateAgain           MessageLanguageWork.TranslateAgain
+TranslateConversationAgain  Conversation.TranslateAgain                  Conversation.TranslateAgain
+TranslatorNotReady          ConversationTranslation.TranslatorNotReady   ConversationTranslation.NotReady             # yours
+TypeOfExtension             FileSeen.TypeOfExtension                     FileSeen.TypeOfExtension
+TypingIn                    conversation.TypingIn                        conversation.SetTyping                       # yours
+TypingInConversation        Conversation.TypingIn                        Conversation.SetTypingById                   # yours
+Uncopy                      seat.Uncopy                                  seat.Uncopy
+UncopySeat                  Participant.UncopySeat                       Participant.UncopySeat
+UnmergeParties              PartyMerge.UnmergeParties                    PartyMerge.UnmergeParties
+Unread                      conversation.Unread                          conversation.Unread
+UnreadToMail                seat.UnreadToMail                            seat.UnreadToMail
+VisitorParty                ConversationParties.VisitorParty             ConversationParties.OfThisVisit              # yours
+WhatIs                      FileSeen.WhatIs                              FileSeen.Sniff                               # yours
+Write                       conversation.Write                           conversation.Write
+WriteInbound                conversation.WriteInbound                    conversation.WriteInbound

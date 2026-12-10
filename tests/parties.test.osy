@@ -12,7 +12,7 @@ using ConversationsKitTests;
 void a_visitor_point_cannot_be_planted_for_another_visit() {
   Osysharp.Conversations.Party? mine = null;
   runas (new Visitor { Id = "visit-mallory" }) {
-    mine = VisitorParty("Mallory");
+    mine = ConversationParties.OfThisVisit("Mallory");
     UnitOfWork.Commit();
     // A point naming ANOTHER browser's visit would make that browser's conversations hers.
     Assert.Denied(() => {
@@ -28,7 +28,7 @@ void a_visitor_point_cannot_be_planted_for_another_visit() {
 
 [Test(Desk)]
 void nobody_reads_a_visit_id() {
-  runas (new Visitor { Id = "visit-private" }) { StartConversation("Hello?", "Visit id"); }
+  runas (new Visitor { Id = "visit-private" }) { Conversation.Start("Hello?", "Visit id"); }
   // Not the desk — it is a browser's cookie, not something staff need or should hold…
   runas (Ada) {
     var point = ContactPoint.Single(p => p.Kind == ContactPointKind.Visitor && p.Party.DisplayName == "");
@@ -66,7 +66,7 @@ principal Eve => Person.Single(p => p.Email == "eve@example.test");
 
 /// A mail arriving at support@ — as the mail adapter's receiver hands it over.
 InboundResult MailFrom(string from, string id, string text, string subject = "Help") {
-  return ReceiveInbound(new InboundMessage { ChannelKey = "email", Endpoint = "support@desk.test", From = from,
+  return ConversationChannels.Receive(new InboundMessage { ChannelKey = "email", Endpoint = "support@desk.test", From = from,
                                              ExternalId = id, Subject = subject, Text = text });
 }
 
@@ -105,7 +105,7 @@ void a_typed_address_in_the_widget_never_reaches_that_partys_history() {
   runas (Inbox) { MailFrom("ana@example.test", "<a1@example.test>", "My private order question.", "Order"); UnitOfWork.Commit(); }
   // A stranger types Ana's address in the widget.
   runas (new Visitor { Id = "visit-mallory" }) {
-    StartConversation("Hi, it's Ana.", "Chat", "Ana", "ana@example.test");
+    Conversation.Start("Hi, it's Ana.", "Chat", "Ana", "ana@example.test");
     Assert.Equal(0, Message.Count(m => m.Text == "My private order question."));
     Assert.Equal(0, Conversation.Count(c => c.Subject == "Order"));
   }
@@ -117,18 +117,18 @@ void a_typed_address_in_the_widget_never_reaches_that_partys_history() {
 void proving_the_typed_address_with_a_code_merges_the_visit_into_that_party() {
   runas (Inbox) { MailFrom("ana@example.test", "<a1@example.test>", "My order question.", "Order"); UnitOfWork.Commit(); }
   runas (new Visitor { Id = "visit-ana" }) {
-    StartConversation("Hello again — any news?", "Chat", "Ana", "ana@example.test");
-    Assert.Equal("", SendAddressCode("ana@example.test"));
+    Conversation.Start("Hello again — any news?", "Chat", "Ana", "ana@example.test");
+    Assert.Equal("", PointCheck.SendAddressCode("ana@example.test"));
   }
   runas (Ada) { CodesGoOut(); }
   var code = "";
   runas (Ada) { code = CodeMailedTo("ana@example.test"); }
   runas (new Visitor { Id = "visit-ana" }) {
     // A wrong code proves nothing…
-    Assert.Equal("That is not the code we sent — check it and try again.", ProveAddress("ana@example.test", "000000" == code ? "111111" : "000000"));
+    Assert.Equal("That is not the code we sent — check it and try again.", PointCheck.ProveAddress("ana@example.test", "000000" == code ? "111111" : "000000"));
     Assert.Equal(0, Message.Count(m => m.Text == "My order question."));
     // …the right one makes this browser Ana: her mailed conversation is now hers to read here.
-    Assert.Equal("", ProveAddress("ana@example.test", code));
+    Assert.Equal("", PointCheck.ProveAddress("ana@example.test", code));
   }
   runas (new Visitor { Id = "visit-ana" }) {
     Assert.Equal(1, Message.Count(m => m.Text == "My order question."));
@@ -149,15 +149,15 @@ void proving_the_typed_address_with_a_code_merges_the_visit_into_that_party() {
 void signing_in_links_the_party_whose_address_is_proven() {
   // Eve proves her address in the chat — the desk has never heard of it, so her own party holds it proven.
   runas (new Visitor { Id = "visit-eve" }) {
-    StartConversation("Can I change my delivery address?", "Delivery", "Eve", "eve@example.test");
-    SendAddressCode("eve@example.test");
+    Conversation.Start("Can I change my delivery address?", "Delivery", "Eve", "eve@example.test");
+    PointCheck.SendAddressCode("eve@example.test");
   }
   runas (Ada) { CodesGoOut(); }
   var code = "";
   runas (Ada) { code = CodeMailedTo("eve@example.test"); }
-  runas (new Visitor { Id = "visit-eve" }) { Assert.Equal("", ProveAddress("eve@example.test", code)); }
+  runas (new Visitor { Id = "visit-eve" }) { Assert.Equal("", PointCheck.ProveAddress("eve@example.test", code)); }
   // She signs in with an account on the same, proven address: the sign-in flow links them.
-  runas (AuthBootstrap) { LinkSignedInAccount(Person.Single(p => p.Email == "eve@example.test"), "eve@example.test", true); }
+  runas (AuthBootstrap) { ConversationParties.LinkSignedInAccount(Person.Single(p => p.Email == "eve@example.test"), "eve@example.test", true); }
   runas (Eve) {
     Assert.Equal(1, Conversation.Count(c => c.Subject == "Delivery"));
     Assert.Equal(1, Message.Count(m => m.Text == "Can I change my delivery address?"));
@@ -168,7 +168,7 @@ void signing_in_links_the_party_whose_address_is_proven() {
 void signing_in_does_not_link_an_unproven_claim() {
   // Someone MAILED as eve@ — a From header, not a proof.
   runas (Inbox) { MailFrom("eve@example.test", "<e1@example.test>", "Send the refund to this account: …", "Refund"); UnitOfWork.Commit(); }
-  runas (AuthBootstrap) { LinkSignedInAccount(Person.Single(p => p.Email == "eve@example.test"), "eve@example.test", true); }
+  runas (AuthBootstrap) { ConversationParties.LinkSignedInAccount(Person.Single(p => p.Email == "eve@example.test"), "eve@example.test", true); }
   // Eve's account opens a party of its own, proven by her sign-in — not the mail's.
   runas (Eve) { Assert.Equal(0, Conversation.Count(c => c.Subject == "Refund")); }
   runas (Ada) {
@@ -177,7 +177,7 @@ void signing_in_does_not_link_an_unproven_claim() {
     Assert.Equal(null, mailed.Account);
   }
   // An account whose address is not proven links nothing at all.
-  runas (AuthBootstrap) { LinkSignedInAccount(Person.Single(p => p.Email == "dee@example.test"), "dee@other.test", false); }
+  runas (AuthBootstrap) { ConversationParties.LinkSignedInAccount(Person.Single(p => p.Email == "dee@example.test"), "dee@other.test", false); }
   runas (Ada) { Assert.Equal(0, ContactPoint.Count(p => p.Value == "dee@other.test")); }
 }
 
@@ -186,7 +186,7 @@ void merging_moves_points_and_conversations_and_can_be_undone() {
   runas (Inbox) {
     MailFrom("bo@example.test", "<b1@example.test>", "By mail.", "Mail");
     UnitOfWork.Commit();
-    ReceiveInbound(new InboundMessage { ChannelKey = "sms", Endpoint = "+46700000000", From = "+46701112233",
+    ConversationChannels.Receive(new InboundMessage { ChannelKey = "sms", Endpoint = "+46700000000", From = "+46701112233",
                                         ExternalId = "sms-1", Text = "By text." });
     UnitOfWork.Commit();
   }
@@ -197,7 +197,7 @@ void merging_moves_points_and_conversations_and_can_be_undone() {
     (byText as ConversationsKitTests.Party)!.Tier = "gold";
     UnitOfWork.Commit();
     // The desk is shown them as one person only when they share something — here they do not, so it decides.
-    var merge = MergeParties(byMail, byText, "Same person — confirmed on the phone.");
+    var merge = byMail.Merge(byText, "Same person — confirmed on the phone.");
     Assert.Equal(MergeState.Merged, merge.State);
     mergeId = merge.Id;
   }
@@ -210,7 +210,7 @@ void merging_moves_points_and_conversations_and_can_be_undone() {
     Assert.Equal(1, ConversationEvent.Count(e => e.Kind == "conversations.parties-merged" && e.Conversation.Subject == null));
     // The app's own field came along (`DeskParties.Merge`).
     Assert.Equal("gold", (kept as ConversationsKitTests.Party)!.Tier);
-    UnmergeParties(mergeId);
+    PartyMerge.UnmergeParties(mergeId);
   }
   runas (Ada) {
     var mailParty = Message.Single(m => m.Text == "By mail.").ByParty!;
@@ -225,13 +225,13 @@ void merging_moves_points_and_conversations_and_can_be_undone() {
 [Test(Desk)]
 void merging_two_signed_in_parties_is_refused() {
   runas (Ada) {
-    var merge = MergeParties(PartyOf("cus@example.test"), PartyOf("dee@example.test"));
+    var merge = PartyOf("cus@example.test").Merge(PartyOf("dee@example.test"));
     Assert.Equal(MergeState.Refused, merge.State);
     Assert.Contains("Both parties have an account", merge.Problem!);
   }
   runas (Ada) { Assert.Equal(null, PartyOf("dee@example.test").MergedInto); }
   // Each still reads only their own.
-  runas (Ada) { OpenConversation(PartyOf("dee@example.test"), "Dee only"); UnitOfWork.Commit(); }
+  runas (Ada) { PartyOf("dee@example.test").OpenConversation("Dee only"); UnitOfWork.Commit(); }
   runas (Cus) { Assert.Equal(0, Conversation.Count(c => c.Subject == "Dee only")); }
 }
 
@@ -244,8 +244,7 @@ void mail_for_a_merged_party_lands_on_the_survivor() {
     UnitOfWork.Commit();
   }
   runas (Ada) {
-    MergeParties(Message.Single(m => m.Text == "From my new address.").ByParty!,
-                 Message.Single(m => m.Text == "From my old address.").ByParty!);
+    Message.Single(m => m.Text == "From my new address.").ByParty!.Merge(Message.Single(m => m.Text == "From my old address.").ByParty!);
   }
   runas (Inbox) { MailFrom("old@example.test", "<o2@example.test>", "Still using the old one.", "Old again"); UnitOfWork.Commit(); }
   runas (Ada) {
@@ -257,11 +256,11 @@ void mail_for_a_merged_party_lands_on_the_survivor() {
 [Test(Desk)]
 void the_desk_is_shown_who_is_probably_the_same_and_nothing_merges_by_itself() {
   runas (Inbox) { MailFrom("ana@example.test", "<a1@example.test>", "By mail.", "Mail"); UnitOfWork.Commit(); }
-  runas (new Visitor { Id = "visit-ana" }) { StartConversation("In the chat.", "Chat", "Ana", "ana@example.test"); }
+  runas (new Visitor { Id = "visit-ana" }) { Conversation.Start("In the chat.", "Chat", "Ana", "ana@example.test"); }
   runas (Ada) {
     var chatter = Message.Single(m => m.Text == "In the chat.").ByParty!;
     var mailer = Message.Single(m => m.Text == "By mail.").ByParty!;
-    var same = ProbablyTheSame(chatter);
+    var same = chatter.ProbablyTheSame();
     Assert.Equal(1, same.Count);
     Assert.Equal(mailer.Id, same[0].Id);
     Assert.Equal(0, PartyMerge.Count());

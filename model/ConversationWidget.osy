@@ -1,0 +1,80 @@
+namespace Osysharp.Conversations;
+
+using Osysharp.Ui;
+using Osysharp.Storage;
+
+/// The customer's chat, for a page of the app's own — signed out or in. With no conversation yet it asks for a first
+/// message (and, optionally, a name); after that it is this visit's (or account's) latest conversation: who is typing,
+/// the whole timeline, and a composer. A reload keeps it — the visit is the browser's.
+///
+/// `slot help { … }` is the app's, shown above the first message while there is no conversation yet — the place for a
+/// search of the app's help articles, so a person can find the answer before they ask:
+///     ConversationWidget { slot help { KnowledgeQuickSearch(); } }
+[Composable]
+public component ConversationWidget(string? title = null, string? intro = null) {
+  // The one that moved last — after a continue link, the one its mail was about.
+  live var mine = Conversation.Where(c => c.LastEntryAt != null).OrderByDescending(c => c.LastEntryAt).Take(1);
+  string name = "";
+  string email = "";
+  string first = "";
+  string problem = "";
+  // Its words — the app's `ConversationCopy` (`title`/`intro` given here win), in the reader's language.
+  WidgetWords words = new WidgetWords();
+  live var mailNotice = words.MailNotice;
+  // A screenshot pasted into the first message, or a file dropped on the form, goes with it.
+  List<PendingFile> pending = [];
+
+  on mount { words = WidgetWords.Current(); }
+
+  action Took(UploadedFile upload) {
+    problem = "";
+    try {
+      var next = pending.ToList();
+      next.Add(PendingFile.Keep(upload));
+      pending = next;
+    }
+    catch (Exception ex) { problem = ex.Message; }
+  }
+
+  action Untake(Guid id) { pending = pending.Where(p => p.Id != id).ToList(); }
+
+  action Start() {
+    problem = "";
+    if (first.Trim() == "" && pending.Count == 0) { problem = words.WriteFirst; return; }
+    try { Conversation.StartFromWidget(first, name, email, pending.Select(p => p.Id).ToList()); first = ""; pending = []; }
+    catch (Exception ex) { problem = ex.Message; }
+  }
+
+  render {
+    Card(title: title ?? words.Title) {
+      if (mine.Count == 0) {
+        Stack(gap: 3, onFile: Took) {
+          Slot("help");
+          Text(intro ?? words.Intro, color: Colors.TextMuted);
+          Field(words.NameLabel, value: name, placeholder: words.Optional);
+          // Only where the desk mails replies on: an address nobody would ever write to is not worth asking for.
+          if (mailNotice != "") {
+            Field(words.EmailLabel, value: email, type: "email", placeholder: words.Optional, hint: mailNotice);
+          }
+          TextAreaField(words.MessageLabel, value: first, rows: 3);
+          if (pending.Count > 0) { PendingFiles(pending, onRemove: Untake); }
+          if (problem != "") { Alert(problem, tone: Tone.Danger); }
+          Row(gap: 2, align: Align.Center, justify: Justify.Between) {
+            Upload(words.Attach, accept: "*/*", privately: true, multiple: true, onUploaded: Took, label: words.Attach,
+                   color: Colors.Primary, fontWeight: FontWeight.Semibold, fontSize: FontSize.Caption, cursor: Cursor.Pointer);
+            Button(words.Start, onPress: Start, tone: Tone.Primary);
+          }
+        }
+      } else {
+        foreach (var conversation in mine) {
+          Stack(gap: 3) {
+            ConversationPresenceChip(conversation.Id);
+            ConversationTranscript(conversation.Id);
+            ConversationComposer(conversation.Id);
+            if (mailNotice != "") { ConversationProveAddress(); }
+          }
+        }
+      }
+    }
+  }
+}

@@ -35,16 +35,16 @@ Osysharp.Conversations.Party PartyOf(string email) {
 [Test(Desk)]
 void every_entry_lands_in_one_order_whatever_its_kind() {
   runas (Ada) {
-    var c = OpenConversation(PartyOf("cus@example.test"), "Order 1001");
+    var c = PartyOf("cus@example.test").OpenConversation("Order 1001");
     UnitOfWork.Commit();
-    Post(c, "Thanks — looking into it.");
+    c.Send("Thanks — looking into it.");
     UnitOfWork.Commit();
-    Record(c, "inbox.assigned", "Desk");
+    c.Record("inbox.assigned", "Desk");
     UnitOfWork.Commit();
-    Post(c, "Checked with the warehouse.", EntryVisibility.Internal);
+    c.Send("Checked with the warehouse.", EntryVisibility.Internal);
     UnitOfWork.Commit();
   }
-  runas (Cus) { Reply(Conversation.Single(c => c.Subject == "Order 1001"), "Any news?"); }
+  runas (Cus) { Conversation.Single(c => c.Subject == "Order 1001").Reply("Any news?"); }
   runas (Ada) {
     var kinds = ConversationEntry.Where(e => e.Conversation.Subject == "Order 1001").OrderBy(e => e.Sequence).ToList();
     Assert.Equal(4, kinds.Count);
@@ -60,11 +60,11 @@ void every_entry_lands_in_one_order_whatever_its_kind() {
 [Test(Desk)]
 void a_message_and_an_event_written_at_once_get_consecutive_places() {
   runas (Ada) {
-    var c = OpenConversation(PartyOf("cus@example.test"), "At once");
+    var c = PartyOf("cus@example.test").OpenConversation("At once");
     UnitOfWork.Commit();
-    Post(c, "Solved — a new one is on its way.");
-    Record(c, "desk.solved", "Desk", EntryVisibility.Customer);
-    Post(c, "Remember to refund shipping.", EntryVisibility.Internal);
+    c.Send("Solved — a new one is on its way.");
+    c.Record("desk.solved", "Desk", EntryVisibility.Customer);
+    c.Send("Remember to refund shipping.", EntryVisibility.Internal);
     UnitOfWork.Commit();
   }
   runas (Ada) {
@@ -79,7 +79,7 @@ void a_message_and_an_event_written_at_once_get_consecutive_places() {
 
 [Test(Desk)]
 void an_apps_own_kind_of_party_is_made_by_the_resolver_and_read_back_through_the_base() {
-  runas (new Visitor { Id = "visit-widget" }) { StartConversation("Is the shop open on Sunday?", "", "Eve"); }
+  runas (new Visitor { Id = "visit-widget" }) { Conversation.Start("Is the shop open on Sunday?", "", "Eve"); }
   runas (Ada) {
     var started = Conversation.Single(c => c.StartedByVisit == "visit-widget");
     var seat = Participant.Single(p => p.Conversation == started && p.Role == ParticipantRole.Customer);
@@ -94,9 +94,9 @@ void an_apps_own_kind_of_party_is_made_by_the_resolver_and_read_back_through_the
 [Test(Desk)]
 void a_participant_is_exactly_one_of_a_party_a_staff_account_or_an_ai() {
   runas (Ada) {
-    var c = OpenConversation(PartyOf("cus@example.test"), "Seats");
+    var c = PartyOf("cus@example.test").OpenConversation("Seats");
     UnitOfWork.Commit();
-    SeatAi(c, "Triage");
+    c.SeatAi("Triage");
     UnitOfWork.Commit();
     Assert.Equal(3, Participant.Count(p => p.Conversation == c));
     // Two of the three at once is refused — a seat is one somebody.
@@ -111,43 +111,43 @@ void a_participant_is_exactly_one_of_a_party_a_staff_account_or_an_ai() {
 [Test(Desk)]
 void unread_counts_only_customer_visible_entries_after_your_read_mark() {
   runas (Ada) {
-    var c = OpenConversation(PartyOf("cus@example.test"), "Unread");
+    var c = PartyOf("cus@example.test").OpenConversation("Unread");
     UnitOfWork.Commit();
-    Post(c, "First reply.");
+    c.Send("First reply.");
     UnitOfWork.Commit();
   }
   runas (Cus) {
     var c = Conversation.Single(x => x.Subject == "Unread");
-    Assert.Equal(1, Unread(c));
-    MarkRead(c);
+    Assert.Equal(1, c.Unread());
+    c.MarkRead();
     UnitOfWork.Commit();
-    Assert.Equal(0, Unread(c));
+    Assert.Equal(0, c.Unread());
   }
   runas (Ada) {
     var c = Conversation.Single(x => x.Subject == "Unread");
-    Post(c, "A note she never sees.", EntryVisibility.Internal);
-    Record(c, "inbox.assigned", "Desk");
-    Post(c, "Second reply.");
+    c.Send("A note she never sees.", EntryVisibility.Internal);
+    c.Record("inbox.assigned", "Desk");
+    c.Send("Second reply.");
     UnitOfWork.Commit();
   }
   // Three entries arrived; one was for her.
-  runas (Cus) { Assert.Equal(1, Unread(Conversation.Single(x => x.Subject == "Unread"))); }
+  runas (Cus) { Assert.Equal(1, Conversation.Single(x => x.Subject == "Unread").Unread()); }
 }
 
 [Test(Desk)]
 void your_own_message_is_never_unread_to_you() {
   runas (Ada) {
-    OpenConversation(PartyOf("cus@example.test"), "Mine");
+    PartyOf("cus@example.test").OpenConversation("Mine");
     UnitOfWork.Commit();
   }
   runas (Cus) {
     var c = Conversation.Single(x => x.Subject == "Mine");
-    Reply(c, "Hello?");
+    c.Reply("Hello?");
     UnitOfWork.Commit();
-    Reply(c, "Anyone there?");
+    c.Reply("Anyone there?");
     UnitOfWork.Commit();
-    Assert.Equal(0, Unread(c));
+    Assert.Equal(0, c.Unread());
   }
   // …while the desk has two unread from her.
-  runas (Ada) { Assert.Equal(2, Unread(Conversation.Single(x => x.Subject == "Mine"))); }
+  runas (Ada) { Assert.Equal(2, Conversation.Single(x => x.Subject == "Mine").Unread()); }
 }

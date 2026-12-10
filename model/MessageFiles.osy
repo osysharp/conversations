@@ -1,0 +1,43 @@
+namespace Osysharp.Conversations;
+
+using Osysharp.Ui;
+
+/// The files on one message: its pictures in a row (each opens large on a click, with its download), then a card per
+/// other file — a code or text file previewed, a ZIP listed, anything else a download.
+[Composable]
+public component MessageFiles(List<MessageAttachment> files) {
+  Guid opened = Guid.Empty;
+  string openedName = "";
+  action Open(Guid id, string name) { opened = id; openedName = name; }
+  action Close() { opened = Guid.Empty; }
+  render {
+    Stack(gap: 2, w: "100%", label: "Attachments") {
+      Row(gap: 2, wrap: Wrapping.Wrap) {
+        foreach (var picture in files.Where(f => f.Kind == AttachmentKind.Image)) {
+          Stack(gap: 1, maxW: "100%") {
+            Pressable(onClick: () => Open(picture.File.Id, picture.FileName), label: "Open " + picture.FileName,
+                      rounded: Radius.Md, borderW: 1, border: Colors.Border, bg: Colors.Bg, p: 0, cursor: Cursor.Pointer) {
+              Image(fileAsset: picture.File.Id, alt: picture.FileName, maxH: "220px", maxW: "100%", rounded: Radius.Md,
+                    objectFit: ObjectFit.Contain);
+            }
+            Text(picture.FileName, color: Colors.TextMuted, fontSize: FontSize.Caption, maxW: "18rem",
+                 overflow: Overflow.Hidden, textOverflow: TextOverflow.Ellipsis, whiteSpace: WhiteSpace.Nowrap);
+          }
+        }
+      }
+      foreach (var file in files.Where(f => f.Kind != AttachmentKind.Image)) {
+        AttachmentCard(file);
+      }
+      if (opened != Guid.Empty) {
+        Dialog(openedName, onDismiss: Close) {
+          Stack(gap: 3, align: Align.Center) {
+            Image(fileAsset: opened, alt: openedName, maxW: "100%", maxH: "75vh", objectFit: ObjectFit.Contain);
+            Link(fileAsset: opened, color: Colors.Primary, fontWeight: FontWeight.Semibold, fontSize: FontSize.Label) {
+              Text("Download " + openedName);
+            }
+          }
+        }
+      }
+    }
+  }
+}

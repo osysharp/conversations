@@ -1,0 +1,34 @@
+namespace Osysharp.Conversations;
+
+/// What the timeline shows of an attachment beyond its name: a text or code file's first lines, coloured; a ZIP's
+/// listing. Read through the rules — an attachment the caller may not read is not there to preview.
+public class AttachmentPreview {
+  public List<CodeLine> Lines = [];
+  /// The file has more lines than are shown.
+  public bool Truncated;
+  public int TotalLines;
+  /// A ZIP's entries, in archive order (a folder ends in `/`) — at most the first 200.
+  public List<string> Entries = [];
+  public int MoreEntries;
+
+  [AllowAnonymous]
+  public static AttachmentPreview Read(Guid attachmentId) {
+    var preview = new AttachmentPreview();
+    var attached = MessageAttachment.FirstOrDefault(a => a.Id == attachmentId);
+    if (attached == null) { return preview; }
+    var bytes = File.ReadAllBytes(attached.File);
+    if (attached.Kind == AttachmentKind.Archive) {
+      foreach (var name in Zip.List(bytes)) {
+        if (preview.Entries.Count < 200) { preview.Entries.Add(name); } else { preview.MoreEntries++; }
+      }
+      return preview;
+    }
+    if (attached.Kind == AttachmentKind.Code || attached.Kind == AttachmentKind.Text) {
+      var text = Encoding.UTF8.GetString(bytes);
+      preview.TotalLines = CodeLine.TextLines(text).Count;
+      preview.Lines = CodeLine.Highlight(text, attached.Language, 400);
+      preview.Truncated = preview.TotalLines > preview.Lines.Count;
+    }
+    return preview;
+  }
+}

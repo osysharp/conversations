@@ -1,0 +1,22 @@
+namespace Osysharp.Conversations;
+
+/// What one erasure reaches. ⚠ Appended, never inserted: an enum is stored by position.
+public enum ErasureReach {
+  /// The party's words — in `Conversation` alone when it is set, else in every conversation they were in: their
+  /// messages, the originals, renderings, the subjects of the conversations they started, and the files marked about
+  /// them.
+  [Label("Their words")] Words,
+  /// The redacted copies of their words in the desk's language (`Message.CanonicalText`), and the memory derived from
+  /// them — what search and "similar conversations" read.
+  [Label("Copies used to improve support")] CanonicalCopies,
+  /// Who they are: their contact points (and every copy a channel keeps of what was sent to them), their name, their
+  /// language, and the app's own fields (`PartyKinds.Erase`).
+  [Label("Who they are")] Identity,
+  /// A whole conversation that reached the end of its period — every entry's words, every file, the subject.
+  [Label("A conversation past its period")] Conversation,
+  /// What the DESK wrote in the side conversations beside `Conversation` (a supplier asked about the customer's order):
+  /// its messages and notes, their renderings, files and the copies the channel sent, the side conversations' subjects,
+  /// and the subject the parent's "side conversation started" line repeats. The other side's own words are theirs, and
+  /// stay.
+  [Label("What the desk wrote about them beside")] DeskWordsBeside,
+}

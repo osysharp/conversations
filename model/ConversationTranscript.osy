@@ -1,0 +1,60 @@
+namespace Osysharp.Conversations;
+
+using Osysharp.Ui;
+
+/// A conversation's timeline as a reader sees it — every entry they may read, in its one order: messages as bubbles,
+/// events as a line between them. Newest last, the latest `pageSize` first and "Show earlier" for the rest, and it
+/// marks the conversation read as it shows it.
+[Composable]
+public component ConversationTranscript(Guid conversationId, bool desk = false, int pageSize = 50) {
+  int shown = pageSize;
+  live var recent = ConversationEntry.Where(e => e.Conversation.Id == conversationId)
+    .OrderByDescending(e => e.Sequence).Take(shown);
+  // The files on this conversation's messages — one read, each message's handed to its bubble.
+  live var files = MessageAttachment.Where(a => a.Message.Conversation.Id == conversationId);
+  // What each reply was SENT as in another language — one read for the whole transcript; a customer reads the ones of
+  // their conversation, a note's never (the rules).
+  live var renderings = MessageText.Where(r => r.Message.Conversation.Id == conversationId && r.WasDelivered);
+
+  // What its events say, for this reader — said by the server in their language from each event's facts: the whole
+  // timeline's in ONE read as it opens (and again for the earlier ones it is asked for); a line that arrives later
+  // fetches its own as it appears (`TranscriptEvent`).
+  List<EventLine> said = [];
+  bool saidLoaded = false;
+  on mount {
+    said = EventLine.Recent(conversationId, shown);
+    saidLoaded = true;
+  }
+
+  action ShowEarlier() {
+    shown = shown + pageSize;
+    said = EventLine.Recent(conversationId, shown);
+  }
+
+  // Seen it — move the reader's mark, once per entry the reader has not been marked for: as the conversation opens, and
+  // as an entry arrives (so a reply read on an open page is not "unread"). `newestShown` is the newest entry of THIS
+  // conversation, and nothing while the transcript still shows the one it is leaving — so moving to another
+  // conversation asks once, not once for the move, once for its rows and once for the refetch the mark's own commit
+  // causes (three calls a ticket).
+  live var newestShown = recent.Count > 0 && recent.First().Conversation.Id == conversationId
+    ? recent.First().Id.ToString() : "";
+  on change { if (newestShown != "") { Conversation.MarkReadById(conversationId); } }
+
+  render {
+    Stack(gap: 2, w: "100%", label: "Conversation") {
+      if (recent.Count >= shown) {
+        Row(justify: Justify.Center) { Button("Show earlier", onPress: ShowEarlier, tone: Tone.Ghost, size: Size.Sm); }
+      }
+      if (recent.Count == 0) {
+        EmptyState("No messages yet", body: "Messages appear here as they are written.");
+      }
+      foreach (var entry in recent.Reverse()) {
+        if (entry is Message message) {
+          ConversationBubble(message, desk, MessageAttachment.FilesFor(files.ToList(), message.Id), MessageText.RenderingsFor(renderings.ToList(), message.Id));
+        } else if (entry is ConversationEvent happened) {
+          if (saidLoaded) { TranscriptEvent(happened, EventLine.SentenceFor(said, happened.Id)); }
+        }
+      }
+    }
+  }
+}

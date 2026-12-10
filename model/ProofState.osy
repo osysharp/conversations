@@ -1,0 +1,25 @@
+namespace Osysharp.Conversations;
+
+//
+// A contact point is a CLAIM until something we SENT to it comes back: a code mailed (or texted) to it, typed in by the
+// person claiming it. That proof is the only thing that writes `ContactPoint.VerifiedKey` here — never an agent's
+// "confirmed on the phone" (`AssertedBy`), never a mail received FROM the address (a From header can be forged).
+//
+// ⚑ THE PROOF MAKES THE PERSON THE SAME. A chat visitor who proves an address the desk already knows — a customer who has
+//   mailed before, or one whose address is proven already — IS that customer: their visit's party is merged into the
+//   one holding the address (`PartyMerge`, automatic), and their browser reads that history from then on. Before the
+//   proof, the address typed in the widget is a claim on the visitor's OWN party and reaches nobody else's history.
+//
+// ⚑ THE CODE IS THE WORKFLOW'S. It is made, fingerprinted and sent by `AddressProof` after the commit that asked for it,
+//   and compared there: the row a browser makes holds no code, and nobody — staff included — reads the fingerprint.
+//   Fifteen minutes, five tries, a newer check spends the older: the shape of `Osysharp.UserAccounts`' one-time codes
+//   applied to a party rather than an account.
+
+// ⚠ Appended, never inserted: an enum is stored by position.
+public enum ProofState {
+  [Label("Sending")] Sending,
+  [Label("Waiting for the code")] Waiting,
+  [Label("Proven")] Proven,
+  [Label("Not proven")] Lapsed,
+  [Label("Not sent")] Held,
+}

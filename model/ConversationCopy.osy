@@ -1,0 +1,104 @@
+namespace Osysharp.Conversations;
+
+/// The words the kit writes to customers. Override a method to change a sentence:
+///   `public class DeskCopy : ConversationCopy { public override string FollowUpIntro(int n) { return "…"; } }`
+///   `app.Conversations = new ConversationsSetup { Copy = new DeskCopy() };`
+public class ConversationCopy {
+  /// The first line of the follow-up mail.
+  public virtual string FollowUpIntro(int count) {
+    return count == 1 ? "You have a reply you have not read yet:" : $"You have {count} replies you have not read yet:";
+  }
+  /// The line before the continue link.
+  public virtual string FollowUpContinue() {
+    return "Answer this mail, or carry on in the chat:";
+  }
+  /// The whole follow-up text — each unread reply (in the customer's language) with who wrote it and when, then the
+  /// link.
+  public virtual string FollowUp(List<FollowUpReply> unread, string continueLink) {
+    var text = FollowUpIntro(unread.Count) + "\n";
+    foreach (var r in unread) {
+      text = text + "\n" + r.By + ", " + r.At.ToString("yyyy-MM-dd HH:mm") + " UTC\n" + r.Text + "\n";
+    }
+    return text + "\n" + FollowUpContinue() + "\n" + continueLink + "\n";
+  }
+  /// The subject of the mail that carries a code to prove an address.
+  public virtual string CodeSubject() { return "Your code"; }
+  /// …and its text.
+  public virtual string CodeText(string code) {
+    return $"Your code is {code}\n\nType it where you asked for it — it works for 15 minutes. If you did not ask for it, you can ignore this mail.";
+  }
+  /// A language's name, for a reader — "Swedish" for `sv`. The tag itself for one this list does not know.
+  public virtual string LanguageName(string tag) { return ConversationWords.LanguageName(tag); }
+  /// What the widget says under the first message when replies follow by mail.
+  public virtual string WidgetMailNotice() {
+    return "Leave your email and we will send our answer there if you have left by then.";
+  }
+  /// The chat widget's own words — its title, its first line, its fields and its button. Override any one to say it in
+  /// the app's own voice; each is said in the reader's language, as every kit text is.
+  public virtual string WidgetTitle() { return "Chat with us"; }
+  public virtual string WidgetIntro() { return "Ask us anything — we read every message."; }
+  public virtual string WidgetNameLabel() { return "Your name"; }
+  public virtual string WidgetEmailLabel() { return "Your email"; }
+  /// The placeholder of a field nobody has to fill in.
+  public virtual string WidgetOptional() { return "Optional"; }
+  public virtual string WidgetMessageLabel() { return "Your message"; }
+  public virtual string WidgetAttach() { return "Attach files"; }
+  public virtual string WidgetStart() { return "Start the conversation"; }
+  /// Said when the button is pressed with nothing written.
+  public virtual string WidgetWriteFirst() { return "Write a message first."; }
+  /// The launcher's name for screen readers, and its button's.
+  public virtual string LauncherLabel() { return "Chat with us"; }
+  public virtual string LauncherClose() { return "Close the chat"; }
+  /// What `happened` says on a timeline — said NOW, in the reader's language, from the facts it holds. The
+  /// kit says its own kinds ("conversations.…"); an app overrides this for the kinds it records, and hands every other
+  /// kind back here:
+  ///   `public override string EventSentence(ConversationEvent e) {`
+  ///   `  if (e is TicketEvent t && t.Kind == "helpdesk.status") { return $"Status set to {t.Name}."; }`
+  ///   `  return base.EventSentence(e);`
+  ///   `}`
+  /// A kind nobody says is still a line on the timeline — "Something happened." — never a blank one.
+  public virtual string EventSentence(ConversationEvent happened) {
+    var k = happened.Kind;
+    var who = happened.Person != "" ? happened.Person : "A customer";
+    var whom = happened.OtherPerson != "" ? happened.OtherPerson : "another customer";
+    var why = happened.Detail;
+    if (k == "conversations.parties-merged") {
+      return why == "" ? $"{who} was merged into {whom}." : $"{who} was merged into {whom}: {why}";
+    }
+    if (k == "conversations.parties-merged-by-proof") {
+      return $"{who} was merged into {whom} — they proved an address of theirs, so they are the same person.";
+    }
+    if (k == "conversations.parties-unmerged") { return $"{who} was separated from {whom} again."; }
+    if (k == "conversations.party-erased") {
+      var blanked = happened.Count ?? 0;
+      return $"A customer's words were erased on request. Messages blanked: {blanked}. The timeline keeps its shape.";
+    }
+    if (k == "conversations.retention-erased") {
+      return happened.Cause == ErasureCause.ClaimsPeriodEnded ? "Erased: it was kept for legal claims, and that period ended."
+                                                               : "Erased: its period ended.";
+    }
+    if (k == "conversations.auto-reply") {
+      return happened.Person == "" ? "An automatic reply was received and not answered."
+                                   : $"An automatic reply from {happened.Person} was received and not answered.";
+    }
+    if (k == "conversations.copied") { return $"{who} was copied in."; }
+    if (k == "conversations.uncopied") { return $"{who} is no longer copied in."; }
+    if (k == "conversations.split-out") {
+      return why == "" ? $"A message from {who} was split off into a conversation of its own."
+                       : $"A message from {who} was split off into a conversation of its own: “{why}”.";
+    }
+    if (k == "conversations.split-in") {
+      return why == "" ? $"Split off from another conversation, with {who}'s message."
+                       : $"Split off from “{why}”, with {who}'s message.";
+    }
+    if (k == "conversations.side-started") {
+      return happened.Person == "" ? $"A thread inside the team was started beside this: “{why}”."
+                                   : $"A side conversation with {happened.Person} was started: “{why}”.";
+    }
+    if (k == "conversations.side-replied") { return $"{who} answered in the side conversation “{why}”."; }
+    if (k == "conversations.possibly-related") {
+      return "This message quoted another conversation's thread, but its sender is not in it — started separately.";
+    }
+    return "Something happened.";
+  }
+}

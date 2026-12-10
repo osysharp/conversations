@@ -13,7 +13,7 @@ using ConversationsKitTests;
 
 /// What the timeline line `kind` on `c` says, to whoever is reading.
 string LineOn(Conversation c, string kind) {
-  return EventWords(ConversationEvent.Where(e => e.Conversation == c && e.Kind == kind).OrderByDescending(e => e.Sequence).First());
+  return ConversationEvent.Where(e => e.Conversation == c && e.Kind == kind).OrderByDescending(e => e.Sequence).First().Sentence();
 }
 
 [Test(Desk)]
@@ -21,23 +21,23 @@ void somebody_copied_in_is_sent_every_reply_until_they_are_taken_off() {
   runas (Inbox) { Mail("ana@example.test", "<cc1@example.test>", "My invoice is wrong.", subject: "Invoice"); UnitOfWork.Commit(); }
   runas (Ada) {
     var c = Conversation.Single(x => x.Subject == "Invoice");
-    CopyInByAddress(c.Id, "Bo@Example.test", "Bo");
-    var copied = CopiedOn(c.Id);
+    Conversation.CopyInByAddress(c.Id, "Bo@Example.test", "Bo");
+    var copied = CopiedPerson.OnConversation(c.Id);
     Assert.Equal(1, copied.Count);
     Assert.Equal("Bo", copied[0].Name);
     Assert.Equal("bo@example.test", copied[0].Address);
     Assert.Equal("Bo was copied in.", LineOn(c, "conversations.copied"));
 
-    Post(c, "We have corrected it.");
+    c.Send("We have corrected it.");
     UnitOfWork.Commit();
     DeliverAll();
     Assert.Equal(1, Carried.Count(x => x.To == "bo@example.test"));
     Assert.Equal(1, Carried.Count(x => x.To == "ana@example.test"));
 
-    UncopySeat(copied[0].Seat);
-    Assert.Equal(0, CopiedOn(c.Id).Count);
+    Participant.UncopySeat(copied[0].Seat);
+    Assert.Equal(0, CopiedPerson.OnConversation(c.Id).Count);
     Assert.Equal("Bo is no longer copied in.", LineOn(c, "conversations.uncopied"));
-    Post(c, "And the credit note is on its way.");
+    c.Send("And the credit note is on its way.");
     UnitOfWork.Commit();
     DeliverAll();
     // Bo heard nothing more; Ana heard both.
@@ -45,8 +45,8 @@ void somebody_copied_in_is_sent_every_reply_until_they_are_taken_off() {
     Assert.Equal(2, Carried.Count(x => x.To == "ana@example.test"));
 
     // …and copying Bo again seats him again, the same seat.
-    CopyInByAddress(c.Id, "bo@example.test");
-    Assert.Equal(copied[0].Seat, CopiedOn(c.Id)[0].Seat);
+    Conversation.CopyInByAddress(c.Id, "bo@example.test");
+    Assert.Equal(copied[0].Seat, CopiedPerson.OnConversation(c.Id)[0].Seat);
   }
 }
 
@@ -56,15 +56,15 @@ void copying_in_refuses_the_customer_somebody_already_on_it_and_a_bad_address() 
   runas (Ada) {
     var c = Conversation.Single(x => x.Subject == "Order");
     Assert.Equal("ana@example.test is who this conversation is with — every reply goes to them already.",
-                 Assert.Throws<ValidationException>(() => CopyInByAddress(c.Id, "ana@example.test")).Message);
-    CopyInByAddress(c.Id, "bo@example.test", "Bo");
-    Assert.Equal("Bo is already copied in.", Assert.Throws<ValidationException>(() => CopyInByAddress(c.Id, "bo@example.test")).Message);
+                 Assert.Throws<ValidationException>(() => Conversation.CopyInByAddress(c.Id, "ana@example.test")).Message);
+    Conversation.CopyInByAddress(c.Id, "bo@example.test", "Bo");
+    Assert.Equal("Bo is already copied in.", Assert.Throws<ValidationException>(() => Conversation.CopyInByAddress(c.Id, "bo@example.test")).Message);
     Assert.Equal("Give the address to copy in — like ana@example.com.",
-                 Assert.Throws<ValidationException>(() => CopyInByAddress(c.Id, "bo at example")).Message);
+                 Assert.Throws<ValidationException>(() => Conversation.CopyInByAddress(c.Id, "bo at example")).Message);
     // The customer's own seat is never taken off this way.
     var hers = Participant.Single(p => p.Conversation == c && p.Role == ParticipantRole.Customer);
     Assert.Equal("Only somebody copied in can be taken off — not the person the conversation is with.",
-                 Assert.Throws<ValidationException>(() => UncopySeat(hers.Id)).Message);
+                 Assert.Throws<ValidationException>(() => Participant.UncopySeat(hers.Id)).Message);
   }
 }
 
@@ -73,21 +73,21 @@ void copying_in_refuses_the_customer_somebody_already_on_it_and_a_bad_address() 
 void a_person_copied_in_reads_the_conversation_and_stops_when_taken_off() {
   Guid id = Guid.Empty;
   runas (Ada) {
-    var c = OpenConversation(PartyOf("cus@example.test"), "Shared invoice");
-    Post(c, "Your invoice is attached.");
+    var c = PartyOf("cus@example.test").OpenConversation("Shared invoice");
+    c.Send("Your invoice is attached.");
     UnitOfWork.Commit();
     id = c.Id;
   }
   runas (Dee) { Assert.Equal(0, Conversation.Count(x => x.Id == id)); }
   runas (Ada) {
-    CopyIn(Conversation.Single(x => x.Id == id), PartyOf("dee@example.test"));
+    Conversation.Single(x => x.Id == id).CopyIn(PartyOf("dee@example.test"));
     UnitOfWork.Commit();
   }
   runas (Dee) {
     Assert.Equal(1, Conversation.Count(x => x.Id == id));
     Assert.Equal(1, Message.Count(m => m.Conversation.Id == id));
   }
-  runas (Ada) { UncopySeat(CopiedOn(id)[0].Seat); }
+  runas (Ada) { Participant.UncopySeat(CopiedPerson.OnConversation(id)[0].Seat); }
   runas (Dee) {
     Assert.Equal(0, Conversation.Count(x => x.Id == id));
     Assert.Equal(0, Message.Count(m => m.Conversation.Id == id));
@@ -98,12 +98,12 @@ void a_person_copied_in_reads_the_conversation_and_stops_when_taken_off() {
 void a_message_split_off_moves_with_its_files_and_opens_a_conversation_of_its_own() {
   Guid oldId = Guid.Empty;
   Guid fileId = Guid.Empty;
-  runas (Ada) { OpenConversation(PartyOf("cus@example.test"), "Billing"); UnitOfWork.Commit(); }
+  runas (Ada) { PartyOf("cus@example.test").OpenConversation("Billing"); UnitOfWork.Commit(); }
   runas (Cus) {
     var c = Conversation.Single(x => x.Subject == "Billing");
-    Reply(c, "My invoice total is off by 10.");
+    c.Reply("My invoice total is off by 10.");
     var shot = File.Create("crash.png", "image/png", Png());
-    Reply(c, "Also — the app crashes when I export.", [shot]);
+    c.Reply("Also — the app crashes when I export.", [shot]);
     UnitOfWork.Commit();
     oldId = c.Id;
     fileId = shot.Id;
@@ -111,10 +111,10 @@ void a_message_split_off_moves_with_its_files_and_opens_a_conversation_of_its_ow
   Guid newId = Guid.Empty;
   runas (Ada) {
     var old = Conversation.Single(x => x.Id == oldId);
-    Post(old, "Looking into the invoice.", EntryVisibility.Internal);
+    old.Send("Looking into the invoice.", EntryVisibility.Internal);
     UnitOfWork.Commit();
     var crash = Message.Single(m => m.Conversation.Id == oldId && m.Text.StartsWith("Also"));
-    var into = SplitOff(crash, "The app crashes on export");
+    var into = crash.SplitOff("The app crashes on export");
     UnitOfWork.Commit();
     newId = into.Id;
 
@@ -165,7 +165,7 @@ void a_reply_to_a_split_mail_continues_the_conversation_it_was_split_into() {
   Guid intoId = Guid.Empty;
   runas (Ada) {
     var login = Message.Single(m => m.ExternalId == "<s2@example.test>");
-    var into = SplitOff(login, "Cannot log in");
+    var into = login.SplitOff("Cannot log in");
     UnitOfWork.Commit();
     intoId = into.Id;
     Assert.Equal("email", into.ReplyChannel);
@@ -184,14 +184,14 @@ void a_reply_to_a_split_mail_continues_the_conversation_it_was_split_into() {
 [Test(Desk)]
 void a_split_never_moves_a_message_where_another_customer_reads_it() {
   runas (Ada) {
-    OpenConversation(PartyOf("cus@example.test"), "Cus asks");
-    OpenConversation(PartyOf("dee@example.test"), "Dee asks");
+    PartyOf("cus@example.test").OpenConversation("Cus asks");
+    PartyOf("dee@example.test").OpenConversation("Dee asks");
     UnitOfWork.Commit();
   }
   runas (Cus) {
     var c = Conversation.Single(x => x.Subject == "Cus asks");
-    Reply(c, "First question.");
-    Reply(c, "My card number is in this one.");
+    c.Reply("First question.");
+    c.Reply("My card number is in this one.");
     UnitOfWork.Commit();
   }
   runas (Ada) {
@@ -208,19 +208,19 @@ void a_split_never_moves_a_message_where_another_customer_reads_it() {
 
 [Test(Desk)]
 void only_something_a_customer_wrote_and_not_the_only_thing_is_split_off() {
-  runas (Ada) { OpenConversation(PartyOf("cus@example.test"), "One thing"); UnitOfWork.Commit(); }
-  runas (Cus) { Reply(Conversation.Single(x => x.Subject == "One thing"), "Just this."); UnitOfWork.Commit(); }
+  runas (Ada) { PartyOf("cus@example.test").OpenConversation("One thing"); UnitOfWork.Commit(); }
+  runas (Cus) { Conversation.Single(x => x.Subject == "One thing").Reply("Just this."); UnitOfWork.Commit(); }
   runas (Ada) {
     var c = Conversation.Single(x => x.Subject == "One thing");
     var only = Message.Single(m => m.Conversation == c);
     Assert.Equal("That is the only thing the customer wrote here — there is nothing to split it from.",
-                 Assert.Throws<ValidationException>(() => SplitOff(only)).Message);
-    var note = Post(c, "Internal.", EntryVisibility.Internal);
-    var reply = Post(c, "Thanks!");
+                 Assert.Throws<ValidationException>(() => only.SplitOff()).Message);
+    var note = c.Send("Internal.", EntryVisibility.Internal);
+    var reply = c.Send("Thanks!");
     UnitOfWork.Commit();
     Assert.Equal("Only a message a customer wrote can be split off into a conversation of its own.",
-                 Assert.Throws<ValidationException>(() => SplitOff(note)).Message);
+                 Assert.Throws<ValidationException>(() => note.SplitOff()).Message);
     Assert.Equal("Only a message a customer wrote can be split off into a conversation of its own.",
-                 Assert.Throws<ValidationException>(() => SplitOff(reply)).Message);
+                 Assert.Throws<ValidationException>(() => reply.SplitOff()).Message);
   }
 }

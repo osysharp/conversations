@@ -32,8 +32,8 @@ void a_note_written_while_the_customer_watches_never_reaches_their_page() {
 
   runas (Ada) {
     var c = Conversation.Single(x => x.StartedByVisit != null);
-    Post(c, "Sorry about that — it left the warehouse this morning.");
-    Post(c, "Courier lost two parcels this week. Escalate if it happens again.", EntryVisibility.Internal);
+    c.Send("Sorry about that — it left the warehouse this morning.");
+    c.Send("Courier lost two parcels this week. Escalate if it happens again.", EntryVisibility.Internal);
     UnitOfWork.Commit();
   }
   Ui.AwaitChange(Osysharp.Conversations.Message);
@@ -48,9 +48,9 @@ void a_note_written_while_the_customer_watches_never_reaches_their_page() {
 void a_customer_reply_reaches_the_agents_open_page() {
   Guid id = Guid.Empty;
   runas (Ada) {
-    var c = OpenConversation(PartyOf("cus@example.test"), "Order 1001");
+    var c = PartyOf("cus@example.test").OpenConversation("Order 1001");
     UnitOfWork.Commit();
-    Post(c, "Thanks — we are looking into it.");
+    c.Send("Thanks — we are looking into it.");
     UnitOfWork.Commit();
     id = c.Id;
   }
@@ -59,7 +59,7 @@ void a_customer_reply_reaches_the_agents_open_page() {
   Assert.Visible("Thanks — we are looking into it.");
 
   runas (Cus) {
-    Reply(Conversation.Single(x => x.Id == id), "Any news on my order?");
+    Conversation.Single(x => x.Id == id).Reply("Any news on my order?");
     UnitOfWork.Commit();
   }
   Ui.AwaitChange(Osysharp.Conversations.Message);
@@ -71,7 +71,7 @@ void a_customer_reply_reaches_the_agents_open_page() {
 void the_desk_writes_a_note_and_the_page_marks_it_internal() {
   Guid id = Guid.Empty;
   runas (Ada) {
-    var c = OpenConversation(PartyOf("cus@example.test"), "Refund");
+    var c = PartyOf("cus@example.test").OpenConversation("Refund");
     UnitOfWork.Commit();
     id = c.Id;
   }
@@ -102,7 +102,7 @@ void a_chat_left_unread_continues_on_another_device_from_the_mail() {
   // answer is mailed with a continue link.
   Ui.NewDevice();
   runas (Ada) {
-    Post(Conversation.Single(x => x.StartedByVisit != null), "Yes — to every Nordic country.");
+    Conversation.Single(x => x.StartedByVisit != null).Send("Yes — to every Nordic country.");
     UnitOfWork.Commit();
   }
   TestClock.Advance(TimeSpan.FromMinutes(11));
@@ -133,15 +133,15 @@ void a_chat_left_unread_continues_on_another_device_from_the_mail() {
 void the_components_hold_in_the_dark_and_on_a_phone() {
   Guid id = Guid.Empty;
   runas (Ada) {
-    var c = OpenConversation(PartyOf("cus@example.test"), "Order 1001");
+    var c = PartyOf("cus@example.test").OpenConversation("Order 1001");
     UnitOfWork.Commit();
-    Post(c, "Thanks — the courier collects it this afternoon.");
-    Post(c, "Courier is late twice this week — watch it.", EntryVisibility.Internal);
+    c.Send("Thanks — the courier collects it this afternoon.");
+    c.Send("Courier is late twice this week — watch it.", EntryVisibility.Internal);
     UnitOfWork.Commit();
     id = c.Id;
   }
   runas (Cus) {
-    Reply(Conversation.Single(x => x.Id == id), "Great, thank you!");
+    Conversation.Single(x => x.Id == id).Reply("Great, thank you!");
     UnitOfWork.Commit();
   }
   // The widget on a phone, light and dark.
@@ -175,7 +175,7 @@ void the_components_hold_in_the_dark_and_on_a_phone() {
 [Test(Desk)]
 void a_visitor_proves_their_address_in_the_widget_and_gets_their_earlier_conversations() {
   runas (Inbox) {
-    ReceiveInbound(new InboundMessage { ChannelKey = "email", Endpoint = "support@desk.test", From = "ana@example.test",
+    ConversationChannels.Receive(new InboundMessage { ChannelKey = "email", Endpoint = "support@desk.test", From = "ana@example.test",
                                         ExternalId = "<a1@example.test>", Subject = "Order", Text = "Where is order 1001?" });
     UnitOfWork.Commit();
   }
@@ -205,11 +205,11 @@ void a_visitor_proves_their_address_in_the_widget_and_gets_their_earlier_convers
 [Test(Desk)]
 void the_desk_merges_a_probable_duplicate_from_the_party_card_and_can_undo_it() {
   runas (Inbox) {
-    ReceiveInbound(new InboundMessage { ChannelKey = "email", Endpoint = "support@desk.test", From = "ana@example.test",
+    ConversationChannels.Receive(new InboundMessage { ChannelKey = "email", Endpoint = "support@desk.test", From = "ana@example.test",
                                         FromName = "Ana Lima", ExternalId = "<a1@example.test>", Subject = "Order", Text = "By mail." });
     UnitOfWork.Commit();
   }
-  runas (new Visitor { Id = "visit-ana" }) { StartConversation("In the chat.", "Chat", "Ana", "ana@example.test"); }
+  runas (new Visitor { Id = "visit-ana" }) { Conversation.Start("In the chat.", "Chat", "Ana", "ana@example.test"); }
   Guid chatter = Guid.Empty;
   runas (Ada) { chatter = Message.Single(m => m.Text == "In the chat.").ByParty!.Id; }
   Ui.SignInAs(Ada);
@@ -237,7 +237,7 @@ void the_agent_sees_show_original_and_the_customer_sees_translated() {
   runas (Ada) {
     var c = Conversation.Single(x => x.StartedByVisit != null);
     id = c.Id;
-    Post(c, "It left the warehouse this morning.");
+    c.Send("It left the warehouse this morning.");
     UnitOfWork.Commit();
   }
   // …and the reply's Swedish rendering is made after it is posted — it arrives on her open page as it is made.

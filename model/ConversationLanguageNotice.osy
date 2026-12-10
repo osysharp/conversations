@@ -1,0 +1,34 @@
+namespace Osysharp.Conversations;
+
+using Osysharp.Ui;
+
+/// For the desk, above a conversation: translation is OFF (the app's translator is not ready — its key is missing), or
+/// messages here were NOT translated (the translator failed) — with the way to try again. Nothing when all is well, or
+/// when the app translates nothing at all. `opened`: what the page already asked for the conversation
+/// (`ConversationOpening.Read`) — then this asks nothing of its own as it opens.
+[Composable]
+public component ConversationLanguageNotice(Guid conversationId, ConversationOpening? opened = null) {
+  LanguageStatus asked = new LanguageStatus();
+  bool retried = false;
+  string said = "";
+  on mount { if (opened == null) { asked = LanguageStatus.Read(conversationId); } }
+  live var status = opened != null && !retried ? opened.Language : asked;
+  action Retry() {
+    var again = Conversation.TranslateAgain(conversationId);
+    said = again == 1 ? "Translating 1 message again." : $"Translating {again} messages again.";
+    asked = LanguageStatus.Read(conversationId);
+    retried = true;
+  }
+  render {
+    if (status.Off) {
+      Alert(status.Reason, title: "Translation is off", tone: Tone.Warning);
+    } else if (status.Untranslated > 0) {
+      Alert(status.Untranslated == 1 ? "One message here was not translated — you are reading it as it was written."
+                                     : $"{status.Untranslated} messages here were not translated — you are reading them as they were written.",
+            title: "Not translated", tone: Tone.Warning) {
+        Button("Try again", onPress: Retry, size: Size.Sm);
+      }
+    }
+    if (said != "") { Text(said, color: Colors.TextMuted, fontSize: FontSize.Caption); }
+  }
+}

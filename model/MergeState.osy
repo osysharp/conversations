@@ -1,0 +1,19 @@
+namespace Osysharp.Conversations;
+
+//
+// The same person by mail, by phone and in the chat is three parties until something says they are one: staff, who
+// merge them by hand (`party.Merge`), or a proof (`point.ProvePoint`), which merges a visitor into the customer whose address
+// they proved. A merge MOVES the absorbed party's contact points, seats and authorship to the kept one and leaves the
+// absorbed party as a tombstone pointing at it (`MergedInto`) — so late mail for it lands on the survivor — and a
+// `PartyMerge` record lists every row it moved, which is what makes it undoable.
+//
+// ⚑ THE MOVES ARE THE WORKFLOW'S. A conversation's history is fixed for every caller (`deny update ByParty`), and a point
+//   never changes party by hand; a merge is the one thing that may move them, so it is a workflow — written as the
+//   system, after the record was accepted by its rules — and the record is the audit.
+
+// ⚠ Appended, never inserted: an enum is stored by position.
+public enum MergeState {
+  [Label("Merged")] Merged,
+  [Label("Undone")] Undone,
+  [Label("Refused")] Refused,
+}

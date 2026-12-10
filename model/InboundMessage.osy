@@ -1,0 +1,31 @@
+namespace Osysharp.Conversations;
+
+using Osysharp.Storage;
+
+/// What an adapter hands the kit when something arrives — plain data. The adapter has already verified its source
+/// (a signed webhook, a connected mailbox).
+public class InboundMessage {
+  /// Must match a configured channel's `Key`.
+  public string ChannelKey = "";
+  /// Where it arrived — our address or number.
+  public string Endpoint = "";
+  /// Who sent it — an address, a number — and the name they gave.
+  public string From = "";
+  public string FromName = "";
+  /// Everyone else it was addressed to (an email's other To and Cc) — evidence of who was in the thread.
+  public List<string> AlsoTo = [];
+  /// Its own id on the channel — the same id twice is the same message.
+  public string ExternalId = "";
+  /// The ids it says it answers (an email's In-Reply-To and References), or the channel's thread id.
+  public List<string> ThreadKeys = [];
+  public string Subject = "";
+  public string Text = "";
+  /// An auto-reply, a bounce, an out-of-office, as the adapter judged — recorded, never answered, never a conversation.
+  public bool IsAutomatic;
+  /// What the sender's client QUOTED under `Text` (earlier messages, a signature) — kept, shown on request. "" for none.
+  public string QuotedText = "";
+  /// The files it carried (0.8.0).
+  public List<InboundFile> Files = [];
+  /// The whole message as it arrived, already stored by the adapter (a mail's .eml) — kept beside the message.
+  public FileAsset? Original = null;
+}

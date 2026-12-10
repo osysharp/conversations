@@ -1,0 +1,31 @@
+namespace Osysharp.Conversations;
+
+/// How the app's parties are made, found and merged. Override to make the app's own kind:
+///   `public class DeskParties : PartyKinds { public override Party New(…) { return new Customer { … }; } }`
+///   `app.Conversations = new ConversationsSetup { Parties = new DeskParties() };`
+///
+/// ⚑ NONE OF THESE GRANTS ACCESS. Whoever `Resolve` answers is who a message is FILED under; whose history a browser
+///   may read is decided by the kit's rules alone (`IsParty`), which read proofs — never this class's answers.
+public class PartyKinds {
+  /// A new party, first reached by `kind`/`value` — override to make the app's own kind (`new Customer { … }`).
+  public virtual Party New(ContactPointKind kind, string value, string displayName) {
+    return new Party { DisplayName = displayName };
+  }
+  /// Who wrote from `value`? The party holding it PROVEN, else the newest party claiming it (a returning mailer), else
+  /// a new one (`New`) with it as a claim. A merged party answers as its survivor. Override for a CRM that matches on
+  /// more (its own identifiers, its dedupe rules) — and call `base.Resolve` for everything it does not decide.
+  public virtual Party Resolve(ContactPointKind kind, string value, string displayName) {
+    var known = ConversationParties.KnownBy(kind, value);
+    if (known != null) { return known; }
+    var made = New(kind, value, displayName);
+    made.CreatedByVisit = null;
+    new ContactPoint { Party = made, Kind = kind, Value = value };
+    return made;
+  }
+  /// Two parties are being merged — copy the app's own fields from `absorbed` to `kept` (a tier, notes). The kit moves
+  /// the contact points, the seats and the authorship itself, and keeps `absorbed` as a tombstone pointing at `kept`.
+  public virtual void Merge(Party kept, Party absorbed) { }
+  /// A person is being forgotten — blank the app's own fields on `party` (notes, a company, an address). The kit blanks
+  /// its own and deletes the contact points itself; the row stays, so conversations keep an author.
+  public virtual void Erase(Party party) { }
+}

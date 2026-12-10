@@ -1,0 +1,197 @@
+namespace Osysharp.Conversations;
+
+using Osysharp.Identity;
+
+/// Someone outside the team who talks to it — by mail, phone or chat, usually with no account. The BASE an app derives
+/// from (`Customer : Party` in a helpdesk, `Contact : Party` in a CRM — or `Party : Osysharp.Conversations.Party`, the
+/// same short name, by namespace). Usable as-is: a minimal app never derives.
+///
+/// ⚑ THE APP STATES ITS STAFF'S ACCESS, so it is `Extensible`: this block grants what the kit can say truthfully — a
+///   customer reads their own party — and the app adds the rest (`allow read, create, update when IsConversationStaff`).
+///   An app's own subtype states its own grants (they are never inherited); the DENIES below reach it anyway.
+[Authority(Extensible)]
+public entity Party {
+  /// What staff see — a name, or the address it wrote from.
+  [Classification(Personal.Identity), MaxLength(200)] string DisplayName = "";
+  /// The language they write in and want answers in (BCP-47), once known.
+  [MaxLength(35)] string? Language;
+  /// Their signed-in account, when they have one — what opens the PORTAL to them. Written only by the sign-in flow,
+  /// on a verified address equal to a verified point (`account-link-needs-two-verified-addresses`), never by app code.
+  [Unique] Principal? Account;
+  /// The visit that made this party — the widget's bootstrap: a visitor may attach points only to a party it made.
+  /// Stamped with the request's visitor when the row is made (the default), and nobody may write another or change it.
+  /// ⚠ A party STAFF make (a call taken down, a mail received, an account's own party) sets it to null as it makes it:
+  ///   the default would stamp the agent's own browser, and that visit would then read the party's conversations as
+  ///   their customer.
+  /// The kit's own staff paths (`ConversationParties.ReachedBy`, `ConversationParties.LinkSignedInAccount`) do.
+  [MaxLength(64)] string? CreatedByVisit = Visitor.Id;
+  /// A party merged into another is kept, pointing at the survivor — late mail for it resolves there.
+  Party? MergedInto;
+  /// When its data was erased: the row stays so the conversations it took part in keep a (blank) author.
+  DateTime? ErasedAt;
+  [ForeignKey(Party)] ContactPoint[] Points;
+
+
+  security {
+    // A customer reads their own party: the account it is linked to, the visit that made it, a browser it was
+    // continued in — or the one a continue link names (`IsCustomerParty`).
+    allow read when ConversationAccess.IsCustomer where ConversationAccess.IsCustomerParty(Id);
+    allow read when IsAuthenticator;
+    // A visit makes its own party (the widget's first message). The floor below keeps it to its own visit.
+    allow create when IsAnonymous || IsAuthenticated || IsAuthenticator;
+    allow update when IsAuthenticator;
+
+    // SECURITY-INVARIANT(account-link-needs-two-verified-addresses): `Account` is what grants the portal — every
+    // conversation of the party, through `IsCustomerIn`. Only the sign-in flow writes it (on a verified account address
+    // equal to a verified point); an agent, a customer, an app function: never. Guarded by tests/security.test.osy
+    // (nobody_but_the_sign_in_flow_links_a_party_to_an_account).
+    deny update Account when !IsAuthenticator;
+    deny create when !IsAuthenticator where Account != null;
+    // The widget bootstrap is the visit's own, never another's: a party made in this request names THIS visit, or none.
+    deny create when !IsAuthenticator && !IsConversationStaff where CreatedByVisit != Visitor.Id;
+    deny update CreatedByVisit;
+    deny update MergedInto when !IsConversationStaff;
+    deny update ErasedAt when !IsConversationStaff;
+  }
+
+  /// The point a delivery on `channel` goes to for `party` — a preferred one of the channel's kind, else the newest.
+  internal ContactPoint? ReachOn(ContactPointKind kind) {
+    var preferred = ContactPoint.FirstOrDefault(p => p.Party == this && p.Kind == kind && p.IsPreferred);
+    if (preferred != null) { return preferred; }
+    return ContactPoint.Where(p => p.Party == this && p.Kind == kind).OrderByDescending(p => p.CreatedAt).FirstOrDefault();
+  }
+
+  /// A party, or — when it was merged — the party it lives on as.
+  public Party Survivor() {
+    var p = this;
+    while (p.MergedInto != null) { p = p.MergedInto; }
+    return p;
+  }
+
+  /// An address the customer typed in the widget, as a CLAIM on their own party — where a follow-up goes, never proof
+  /// of anything (`verification-is-proof-not-assertion`): it is not attached to any other party holding that address.
+  internal void ClaimAddress(string email) {
+    var address = email.Trim().ToLower();
+    if (address == "") { return; }
+    if (!address.Contains("@") || address.Contains(" ") || address.Length > 254) {
+      throw new ValidationException("That does not look like an email address — check it, or leave it empty.");
+    }
+    if (!ContactPoint.Any(p => p.Party == this && p.Kind == ContactPointKind.Email && p.Value == address)) {
+      new ContactPoint { Party = this, Kind = ContactPointKind.Email, Value = address, IsPreferred = true };
+    }
+  }
+
+  /// The conversations `party` was in — only `only` when it is set. Read as conversations, not through the seats: a
+  /// conversation KEPT RESTRICTED (for legal claims, `Osysharp.Privacy.Conversations`) is absent from every ordinary read
+  /// and so from this answer, while a seat still names it; inside a purpose read for its category it is here.
+  [SuppressWarning("cost-unbounded-read")]   // one person's conversations, and an erasure must reach every one
+  public List<Conversation> ConversationsOf(Conversation? only) {
+    List<Guid> ids = [];
+    foreach (var seat in Participant.Where(p => p.Party == this).ToList()) {
+      var id = seat.Conversation.Id;
+      if (only != null && id != only!.Id) { continue; }
+      if (!ids.Contains(id)) { ids.Add(id); }
+    }
+    if (ids.Count == 0) { return []; }
+    return Conversation.Where(c => ids.Contains(c.Id)).ToList();
+  }
+
+  /// Every message `party` sent and was sent (never a note), their contact points, as data — what a right-of-access
+  /// request is answered with. Only the desk can make one.
+  [SuppressWarning("cost-unbounded-read")]   // a right-of-access export must hold everything about one person
+  public PartyExport ExportData() {
+    var p = this.Survivor();
+    var export = new PartyExport { Name = p.DisplayName, Language = p.Language };
+    foreach (var cp in ContactPoint.Where(x => x.Party == p && x.Kind != ContactPointKind.Visitor).ToList()) {
+      export.ContactPoints.Add($"{cp.Kind}: {cp.Value}");
+    }
+    foreach (var seat in Participant.Where(s => s.Party == p).ToList()) {
+      var c = seat.Conversation;
+      foreach (var m in Message.Where(m => m.Conversation == c && m.Visibility == EntryVisibility.Customer)
+                               .OrderBy(m => m.Sequence).ToList()) {
+        var theirs = m.ByParty != null && m.ByParty!.Id == p.Id;
+        if (!theirs && m.Direction != MessageDirection.Outbound) { continue; }
+        var sent = theirs ? null : m.TextSentIn(p.Language);
+        export.Messages.Add(new ExportedMessage {
+          Conversation = c.Id, Subject = c.Subject ?? "", At = m.At, Channel = m.ChannelKey,
+          Direction = theirs ? "sent" : "received", Text = m.Text,
+          AsSent = sent != null && sent != m.Text ? sent : null, Language = m.Language,
+        });
+      }
+    }
+    return export;
+  }
+
+  /// The same export, as JSON — to hand over as a file.
+  public string ExportDataAsJson() {
+    return JsonSerializer.Serialize(this.ExportData());
+  }
+
+  // ── the team's side ───────────────────────────────────────────────────────────────────────────────────────────────
+
+  /// Staff open a conversation with a party — an outbound one, or one taken down from a phone call. The caller takes a
+  /// staff seat; the party the customer's.
+  public Conversation OpenConversation(string subject = "") {
+    var now = DateTime.UtcNow;
+    var conversation = new Conversation { Subject = subject.Trim() == "" ? null : subject.Trim(), StartedAt = now };
+    new Participant { Conversation = conversation, Party = this, Role = ParticipantRole.Customer, JoinedAt = now };
+    var me = Session.CurrentUser;
+    if (me != null) {
+      new Participant { Conversation = conversation, Member = me, Role = ParticipantRole.Staff, JoinedAt = now };
+    }
+    return conversation;
+  }
+
+  /// What a party card calls a party.
+  internal string ShownName() { return this.DisplayName == "" ? "A customer" : this.DisplayName; }
+
+  // ── the desk's side ───────────────────────────────────────────────────────────────────────────────────────────────
+
+  /// Merge `absorbed` into `kept` — the same person, reached two ways. Answers the merge (its `State` says whether it was
+  /// refused, and `Problem` why). Only the desk can write one.
+  public PartyMerge Merge(Party absorbed, string reason = "") {
+    var merge = new PartyMerge { Kept = this.Survivor(), Absorbed = absorbed.Survivor(), Reason = reason, At = DateTime.UtcNow };
+    UnitOfWork.Commit();
+    return merge;
+  }
+
+  /// Parties that look like this one — another party with one of its addresses, numbers or handles — for the desk to
+  /// merge or leave. A suggestion only: nothing merges by itself without a proof.
+  [SuppressWarning("cost-unbounded-read")]   // one party's contact points and the parties sharing them
+  public List<Party> ProbablyTheSame() {
+    List<Party> found = [];
+    foreach (var point in ContactPoint.Where(p => p.Party == this && p.Kind != ContactPointKind.Visitor).ToList()) {
+      foreach (var other in ContactPoint.Where(p => p.Kind == point.Kind && p.Value == point.Value && p.Party != this
+                                                    && p.Party.MergedInto == null).ToList()) {
+        if (!found.Any(f => f.Id == other.Party.Id)) { found.Add(other.Party); }
+      }
+    }
+    return found;
+  }
+
+  /// The desk's view of a party — its points and how far each is proven, which parties look like the same person, and its
+  /// merges.
+  [SuppressWarning("cost-unbounded-read")]   // one party's contact points, look-alikes and merges
+  public PartyCardFacts CardFor() {
+    var facts = new PartyCardFacts { Name = this.ShownName(), HasAccount = this.Account != null,
+                                     MergedInto = this.MergedInto == null ? "" : this.MergedInto!.ShownName() };
+    foreach (var p in ContactPoint.Where(p => p.Party == this && p.Kind != ContactPointKind.Visitor).OrderBy(p => p.CreatedAt).ToList()) {
+      var standing = p.VerifiedKey != null ? $"Proven — {p.VerifiedBy}"
+        : p.AssertedBy != null ? "Confirmed by staff — not proof"
+        : "Claimed";
+      facts.Points.Add(new PartyCardPoint { Kind = $"{p.Kind}", Value = p.Value, Standing = standing, Proven = p.VerifiedKey != null });
+    }
+    foreach (var other in this.ProbablyTheSame()) {
+      var shared = ContactPoint.Where(p => p.Party == other && p.Kind != ContactPointKind.Visitor).Select(p => p.Value).ToList()
+        .Where(v => ContactPoint.Any(q => q.Party == this && q.Value == v)).ToList();
+      facts.Suggestions.Add(new PartyCardSuggestion { Party = other.Id, Name = other.ShownName(), Shares = string.Join(", ", shared) });
+    }
+    foreach (var m in PartyMerge.Where(m => m.Kept == this || m.Absorbed == this).OrderByDescending(m => m.At).ToList()) {
+      var sentence = m.State == MergeState.Refused ? $"Merging {m.Absorbed.ShownName()} into {m.Kept.ShownName()} was refused: {m.Problem}"
+        : m.State == MergeState.Undone ? $"{m.Absorbed.ShownName()} was merged into {m.Kept.ShownName()}, then separated again"
+        : $"{m.Absorbed.ShownName()} merged into {m.Kept.ShownName()}" + (m.Automatic ? " — by proof" : "");
+      facts.Merges.Add(new PartyCardMerge { Merge = m.Id, Sentence = sentence, CanUndo = m.State == MergeState.Merged });
+    }
+    return facts;
+  }
+}

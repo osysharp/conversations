@@ -1,0 +1,9 @@
+namespace Osysharp.Conversations;
+
+/// How a message's text is shown (0.11.0). ⚠ Appended, never inserted: an enum is stored by position.
+public enum TextFormat {
+  /// As written — what customers and channels send. A fenced snippet is still shown as code, quoted mail folds.
+  Plain,
+  /// Markdown — bold, lists, links, code — as the desk's composer writes it (Osysharp.ReplyComposer).
+  Markdown,
+}

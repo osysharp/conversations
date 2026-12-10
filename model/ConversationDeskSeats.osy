@@ -1,0 +1,10 @@
+namespace Osysharp.Conversations;
+
+using Osysharp.Presence;
+
+/// The desk's colleagues on this conversation (staff presence). Announces the viewer as "viewing" on mount.
+[Composable]
+public component ConversationDeskSeats(Guid conversationId) {
+  // The Presence kit's seats on this record — the one seat set (see Realtime.osy).
+  render { RecordSeats(conversationId); }
+}

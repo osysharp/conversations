@@ -1,0 +1,21 @@
+namespace Osysharp.Conversations;
+
+using Osysharp.Ui;
+
+/// Something that happened, on a chat-shaped transcript — a centred quiet line. `sentence` is what it says for the
+/// reader (`EventLine.Recent`); a line that arrived after the transcript opened fetches its own as it appears.
+[Composable]
+internal component TranscriptEvent(ConversationEvent happened, string sentence = "") {
+  string fetched = "";
+  on mount { if (sentence == "") { fetched = ConversationEvent.LineOf(happened.Id); } }
+  live var line = sentence != "" ? sentence : fetched;
+  render {
+    if (line != "") {
+      Row(justify: Justify.Center, gap: 2, align: Align.Center, py: 1) {
+        if (happened.Visibility != EntryVisibility.Customer) { Badge("Internal", tone: Tone.Warning); }
+        Text(line, color: Colors.TextMuted, fontSize: FontSize.Caption);
+        Text(happened.At.ToString("HH:mm"), color: Colors.TextMuted, fontSize: FontSize.Caption, fontFamily: Font.Mono);
+      }
+    }
+  }
+}

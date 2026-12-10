@@ -1,0 +1,45 @@
+namespace Osysharp.Conversations;
+
+/// What is taken out of a text before it is stored, and before it reaches a model. Override a method to change what;
+/// the Privacy kit's redactor replaces it whole.
+public class ConversationRedactor {
+  /// At rest — on every message, as it is written: card numbers (Luhn-checked), a security code beside one, and the
+  /// obvious secrets (API keys, a typed password). The original keeps everything else.
+  public virtual string ScrubAtRest(string text) {
+    var scrubbed = text;
+    foreach (var m in Regex.Matches(text, "(?<![\\d])(?:\\d[ -]?){12,18}\\d(?![\\d])")) {
+      var digits = Regex.Replace(m.Value, "[^0-9]", "");
+      if (digits.Length >= 13 && digits.Length <= 19 && PassesLuhn(digits)) {
+        scrubbed = scrubbed.Replace(m.Value, "[card ••••" + digits.Substring(digits.Length - 4) + "]");
+      }
+    }
+    scrubbed = Regex.Replace(scrubbed, "(?i)\\b(cvv2?|cvc2?|cid|security code)(\\s*[:#]?\\s*)\\d{3,4}\\b", "$1$2[•••]");
+    scrubbed = Regex.Replace(scrubbed, "(?i)\\b(password|passwd|pwd|passcode|pin)(\\s*(?:is|:|=)\\s*)\\S+", "$1$2[secret]");
+    scrubbed = Regex.Replace(scrubbed, "\\b(?:sk|pk|rk)_(?:live|test)_[A-Za-z0-9]{8,}\\b", "[secret]");
+    scrubbed = Regex.Replace(scrubbed, "\\bAKIA[0-9A-Z]{16}\\b", "[secret]");
+    scrubbed = Regex.Replace(scrubbed, "\\bgh[pousr]_[A-Za-z0-9]{20,}\\b", "[secret]");
+    return scrubbed;
+  }
+  /// Before a model or the canonical copy — everything `ScrubAtRest` takes, and the personal details a translator and
+  /// a search index have no business holding: addresses, phone numbers, account numbers.
+  public virtual string ForAModel(string text) {
+    var redacted = ScrubAtRest(text);
+    redacted = Regex.Replace(redacted, "[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\\.[A-Za-z]{2,}", "[email]");
+    redacted = Regex.Replace(redacted, "\\b[A-Z]{2}\\d{2}(?: ?[A-Z0-9]{4}){2,7}(?: ?[A-Z0-9]{1,4})?\\b", "[account number]");
+    redacted = Regex.Replace(redacted, "(?<![\\w])\\+?\\d[\\d ()-]{7,}\\d(?![\\w])", "[phone]");
+    return redacted;
+  }
+
+  /// Does a card number pass the Luhn check — the test that tells a card number from any other run of digits?
+  private static bool PassesLuhn(string digits) {
+    var sum = 0;
+    var doubleIt = false;
+    for (var i = digits.Length - 1; i >= 0; i--) {
+      var d = Convert.ToInt32(digits.Substring(i, 1));
+      if (doubleIt) { d = d * 2; if (d > 9) { d = d - 9; } }
+      sum = sum + d;
+      doubleIt = !doubleIt;
+    }
+    return sum % 10 == 0;
+  }
+}

@@ -1,0 +1,10 @@
+namespace Osysharp.Conversations;
+
+/// One contact point, as the card shows it.
+public class PartyCardPoint {
+  public string Kind = "";
+  public string Value = "";
+  /// "Proven by code", "Received from", "Confirmed by Ada (not proof)", "Claimed".
+  public string Standing = "";
+  public bool Proven;
+}

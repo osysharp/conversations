@@ -1,0 +1,40 @@
+namespace Osysharp.Conversations;
+
+using Osysharp.Ui;
+
+/// A message's words: prose as written, a fenced ``` snippet as code, and — when a mail client quoted earlier messages
+/// under it — "Show quoted text". When unsure, everything: the quoted part is never thrown away, only folded.
+[Composable]
+public component MessageBody(string text, string? quoted = null) {
+  List<BodySegment> segments = [];
+  bool fenced = false;
+  bool showQuoted = false;
+  on mount {
+    if (text.Contains("```")) { segments = BodySegment.Read(text); fenced = true; }
+  }
+  action ToggleQuoted() { showQuoted = !showQuoted; }
+  render {
+    Stack(gap: 2, w: "100%", minW: "0") {
+      if (!fenced) {
+        Text(text, whiteSpace: "pre-wrap", lineHeight: "1.55");
+      } else {
+        foreach (var segment in segments) {
+          if (segment.Code) {
+            CodeView(segment.Lines, label: segment.Language != "" ? "Code (" + segment.Language + ")" : "Code");
+          } else {
+            Text(segment.Text, whiteSpace: "pre-wrap", lineHeight: "1.55");
+          }
+        }
+      }
+      if (quoted != null && quoted.Trim() != "") {
+        Row {
+          Button(showQuoted ? "Hide quoted text" : "Show quoted text", onPress: ToggleQuoted, tone: Tone.Ghost, size: Size.Sm);
+        }
+        if (showQuoted) {
+          Text(quoted, whiteSpace: "pre-wrap", color: Colors.TextMuted, fontSize: FontSize.Caption, pl: 3,
+               borderLW: 2, border: Colors.Border);
+        }
+      }
+    }
+  }
+}

@@ -1,0 +1,36 @@
+namespace Osysharp.Conversations;
+
+using Osysharp.Ui;
+
+/// What a continue link opens: one button that makes THIS browser the conversation's — pressed, never on the page
+/// merely opening, so a mail scanner that follows the link uses nothing up. A link that was used, ran out or is not one
+/// never reaches it: the platform answers "This link has expired or is not valid." first.
+[Composable]
+[AllowAnonymous]
+public component ConversationContinue(ConversationContinueLink link) {
+  bool going = false;
+  string problem = "";
+  action Continue() {
+    going = true;
+    problem = "";
+    try {
+      ConversationParties.ContinueHere(link);
+      Navigation.Go(WidgetWords.ChatPagePath());
+    } catch (Exception ex) { problem = ex.Message; }
+    going = false;
+  }
+  render {
+    Stack(gap: 4, w: "100%", label: "Continue the conversation") {
+      Stack(gap: 1) {
+        Text("Carry on where you left off", fontFamily: Font.Display, fontSize: FontSize.Title, fontWeight: FontWeight.Bold,
+             lineHeight: "1.15");
+        Text("The conversation opens here, in this browser, with everything said so far — and stays here when you come back.",
+             color: Colors.TextMuted);
+      }
+      if (problem != "") { Alert(problem, tone: Tone.Danger); }
+      Button("Continue here", onPress: Continue, tone: Tone.Primary, disabled: going);
+      Text("The link works once. If you did not ask us anything, you can ignore it.", color: Colors.TextMuted,
+           fontSize: FontSize.Caption);
+    }
+  }
+}

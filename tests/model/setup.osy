@@ -15,6 +15,6 @@ app.Conversations = new ConversationsSetup {
   MaxMessageBytes = 300000,
 };
 
-// The sign-in flow's principal — what links a party to an account when someone signs in (`LinkSignedInAccount`).
+// The sign-in flow's principal — what links a party to an account when someone signs in (`ConversationParties.LinkSignedInAccount`).
 // A real app gets it from `Osysharp.UserAccounts`; this desk names only the role, which is all its tests run as.
 app.AuthBootstrap = new AuthBootstrap { Role = AppRole.Authenticator, Login = SignIn };

@@ -1,0 +1,8 @@
+namespace Osysharp.Conversations;
+
+/// A merge this party took part in.
+public class PartyCardMerge {
+  public Guid Merge;
+  public string Sentence = "";
+  public bool CanUndo;
+}

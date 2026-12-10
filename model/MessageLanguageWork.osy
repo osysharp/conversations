@@ -1,0 +1,90 @@
+namespace Osysharp.Conversations;
+
+/// The language work one message waits for: its language, its copy in the desk's language, and — a customer-visible
+/// reply — a rendering in each customer's language. Done AFTER the commit that wrote the message, by `MessageLanguage`,
+/// exactly as a delivery is sent after it. Made only while the app has a translator; nothing else is translated.
+///
+/// ⚑ One per message (`[Unique]`), so nobody — a customer writing straight to the table included — makes a message cost
+///   more than one round of translation.
+[Unique(Message)]
+[Authority(Extensible)]
+public entity MessageLanguageWork {
+  [CreatedAt] DateTime? CreatedAt;
+  [Required] Message Message;
+  LanguageWorkState State;                              // no default — MessageLanguage owns it
+  int Attempts;
+  /// Why it is not translated, in a sentence the desk can act on ("the model key is missing…").
+  [MaxLength(500)] string? Problem;
+  DateTime? DoneAt;
+
+  security {
+    // The writer's own post makes it — a customer's in their own conversation; the app grants its staff.
+    allow create when ConversationAccess.IsCustomer where ConversationAccess.IsCustomerIn(Message.Conversation.Id);
+    // The work is the desk's to read: a customer reads their conversation, never its plumbing.
+    deny read when !IsConversationStaff;
+    deny update Message;
+  }
+
+  /// Try a message's translation again — once the translator is back. Staff only (the work is theirs to read).
+  public static void TranslateAgain(Guid messageId) {
+    var work = MessageLanguageWork.FirstOrDefault(w => w.Message.Id == messageId);
+    if (work == null) {
+      var message = Osysharp.Conversations.Message.Single(m => m.Id == messageId);
+      if (App.Setting<ConversationsSetup>().Translator == null) { throw new ValidationException("No translator is set up."); }
+      new MessageLanguageWork { Message = message };
+      return;
+    }
+    if (work.State == LanguageWorkState.Unavailable) { Osysharp.Conversations.MessageLanguage.RaiseTryAgain(work); }
+  }
+}
+
+/// Does each message's language work after the commit that wrote it — detection, the canonical copy, the renderings —
+/// on a clock due at once, as `ConversationDelivery` sends. A translator that fails is tried twice more, two minutes
+/// apart; one that is not ready (its key is missing) is not tried at all. Either way the message keeps its original as
+/// its copy, the desk is told why, and a delivery waiting for a rendering goes out in the original rather than never.
+public workflow MessageLanguage {
+  Tracks    = MessageLanguageWork.State;
+  Autostart = true;
+  Initial   = Queued;
+
+  event TryAgain();
+
+  state Queued {
+    Expire { Within = TimeSpan.Zero; Accrues = false; }
+    on Expire {
+      var work = this.Item;
+      work.Attempts = work.Attempts + 1;
+      var t = App.Setting<ConversationsSetup>().Translator;
+      if (t == null || !t!.IsReady()) {
+        work.Problem = t == null ? "No translator is set up." : t!.NotReadyReason();
+        goto Unavailable;
+      }
+      try {
+        work.Message.DoLanguageWork(t!);
+      } catch (Exception e) {
+        work.Problem = "The translator failed: " + e.Message;
+        if (work.Attempts < 3) { goto Retrying; }
+        goto Unavailable;
+      }
+      work.Problem = null;
+      work.DoneAt = DateTime.UtcNow;
+      goto Done;
+    }
+  }
+
+  state Retrying {
+    Expire { Within = TimeSpan.FromMinutes(2); Accrues = false; }
+    on Expire { goto Queued; }
+  }
+
+  /// Not translated — the desk reads the original and why. Once the translator is back, `MessageLanguageWork.TranslateAgain` tries again.
+  state Unavailable {
+    // Entered once the work is no longer pending, so a waiting delivery that looks again sees it ended.
+    enter { this.Item.Message.LanguageWorkEnded(); }
+    on TryAgain { this.Item.Attempts = 0; goto Queued; }
+  }
+
+  terminal success Done {
+    enter { this.Item.Message.LanguageWorkEnded(); }
+  }
+}

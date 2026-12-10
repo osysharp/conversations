@@ -1,0 +1,28 @@
+namespace Osysharp.Conversations;
+
+/// Everything a desk's view of a conversation asks the server for as it opens: what its latest `take` events say for the
+/// reader, whether translation is working on it, and the reader's mark moved to its newest entry. A page that shows a
+/// conversation beside other things asks this ONCE (`Read`) and hands it to `ConversationThread` and
+/// `ConversationLanguageNotice` (`opened:`), so opening a conversation costs one call to the server instead of one per
+/// component.
+public class ConversationOpening {
+  /// False until the server has answered — a component handed one waits for it instead of asking for itself.
+  public bool Loaded;
+  public List<EventLine> Said = [];
+  public LanguageStatus Language = new LanguageStatus();
+  /// The newest place the reader's mark stands at after opening — -1 when the conversation holds nothing they may read.
+  public int Newest = -1;
+
+  /// What `conversationId` opens with on the desk (`ConversationOpening`). Commits only when the reader's mark moved — a
+  /// conversation they had already read is opened without a write.
+  public static ConversationOpening Read(Guid conversationId, int take = 100) {
+    var opening = new ConversationOpening { Loaded = true };
+    var conversation = Conversation.FirstOrDefault(c => c.Id == conversationId);
+    if (conversation == null) { return opening; }
+    opening.Said = EventLine.Recent(conversationId, take);
+    opening.Language = LanguageStatus.Read(conversationId);
+    opening.Newest = ConversationEntry.Where(e => e.Conversation == conversation).Max(e => e.Sequence) ?? -1;
+    if (conversation.MarkReadUpTo(opening.Newest)) { UnitOfWork.Commit(); }
+    return opening;
+  }
+}

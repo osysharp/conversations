@@ -1,0 +1,47 @@
+namespace Osysharp.Conversations;
+
+/// How the app's conversations work — `app.Conversations = new ConversationsSetup { … }`. Every field has a default, so
+/// an app that states nothing still has a working web channel.
+[AppSetting("Conversations")]
+public class ConversationsSetup {
+  /// How parties are made and found — override `PartyKinds.New` to make the app's own kind (`Customer : Party`).
+  public PartyKinds Parties = new PartyKinds();
+  /// The channels the app talks on besides the web (which is always there) — `new MailConversationChannel { … }`,
+  /// `new SmsConversationChannel { … }`. A reply goes out on the conversation's reply channel.
+  public List<IConversationChannel> Channels = [];
+  /// For a channel with no threading of its own (SMS): how long after a conversation's last entry a message from the
+  /// same sender continues it, rather than starting a new one.
+  public TimeSpan ThreadWindow = TimeSpan.FromDays(7);
+  /// A reply written in the chat that the customer has not read after this long is MAILED to them — every unread reply,
+  /// and a link that continues the conversation in any browser (`WebFollowUp`). Null: never.
+  public TimeSpan? ContinueByAfter = TimeSpan.FromMinutes(10);
+  /// What that follow-up reaches the customer at — the channel set up in `Channels` that reaches this kind of contact
+  /// point carries it (`ContactPointKind.Email`: the mail channel, to the address they left). Nothing is sent while no
+  /// channel reaches it.
+  public ContactPointKind ContinueOn = ContactPointKind.Email;
+  /// Where the continue link opens — `{link}` is the link. The kit serves `ConversationContinuePage` there.
+  public string ContinuePath = "/conversations/continue/{link}";
+  /// Where a browser goes once it has been continued in: a page with the `ConversationWidget` on it. The kit serves
+  /// `ConversationChatPage` there; an app with the widget on a page of its own names that page.
+  public string ChatPath = "/conversations/chat";
+  /// The words the kit writes to customers — override a method to change a sentence (`ConversationCopy`).
+  public ConversationCopy Copy = new ConversationCopy();
+  /// What the app hears when a customer writes in the chat — override a method to act on it (`ConversationEvents`): a
+  /// desk opens a ticket for a new conversation, and tells whoever holds it about the next message.
+  public ConversationEvents Events = new ConversationEvents();
+  /// Detects and translates — the app's own provider, its own key (`IConversationTranslator`). None: nothing is
+  /// translated, and every message's original stands as its canonical copy.
+  public IConversationTranslator? Translator = null;
+  /// The desk's language — every message gets a redacted copy in it (`Message.CanonicalText`), which search and memory
+  /// read. BCP-47. An organisation may seed its own working language for every desk it runs.
+  [OrgPolicy(OrgPolicyMode.Default, Name = "Conversation language")] public string CanonicalLanguage = "en";
+  /// Terms a translation keeps as written — product and brand names.
+  public List<GlossaryTerm> Glossary = [];
+  /// What is scrubbed from every message as it is stored, and redacted before a model sees it.
+  public ConversationRedactor Redactor = new ConversationRedactor();
+  /// The largest file a message may carry (0.8.0) — said as a sentence when it is over. An organisation's policy may
+  /// bound it (both limits) for every app it runs.
+  [OrgPolicy(OrgPolicyMode.Range, Name = "Conversation file size (bytes)")] public long MaxFileBytes = 10 * 1024 * 1024;
+  /// The most all of one message's files may come to.
+  [OrgPolicy(OrgPolicyMode.Range, Name = "Conversation message size (bytes)")] public long MaxMessageBytes = 25 * 1024 * 1024;
+}

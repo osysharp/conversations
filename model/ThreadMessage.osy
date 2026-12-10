@@ -1,0 +1,121 @@
+namespace Osysharp.Conversations;
+
+using Osysharp.Ui;
+
+/// One message in a desk thread. What an AI wrote is marked in `ConversationAi`: a draft has its hairline and wash, a
+/// reply it sent says so, and a reply a person sent from its draft says who checked it — on the customer's side too.
+[Composable]
+internal component ThreadMessage(Message message, bool desk = true, MessageDelivery? delivery = null,
+                                List<MessageAttachment>? files = null, Action<Guid>? onSplit = null,
+                                string splitLabel = "Split off…", List<MessageText>? renderings = null) {
+  live var note = message.Visibility != EntryVisibility.Customer;
+  live var draft = message.Visibility == EntryVisibility.AiInternal;
+  live var inbound = message.Direction == MessageDirection.Inbound;
+  live var name = message.ByName != "" ? message.ByName : (inbound ? "Customer" : "Support");
+  // BOTH TEXTS. A customer's message in another language is read on the desk in the desk's — its canonical copy — with
+  // what they actually wrote one press away; a reply sent in the customer's language says so on the desk, with what they
+  // received, and reaches the CUSTOMER as that rendering, with the original one press away.
+  live var translated = desk && inbound && message.CanonicalSource == TextSource.Machine && message.CanonicalText != null;
+  live var sentIn = renderings == null ? [] : renderings!;
+  live var received = !desk && !inbound && sentIn.Count > 0;
+  live var otherLabel = translated ? "The original" : received ? "As it was written" : "What they received";
+  bool other = false;
+  action ToggleOther() { other = !other; }
+
+  render {
+    Stack(gap: 2, w: "100%", px: 4, py: 3, rounded: Radius.Lg, borderW: 1, animation: KitArrive,
+          border: draft || message.ByAgent != null ? Colors.ConversationAi.Muted : note ? Colors.Warning.Muted : Colors.Border,
+          bg: draft ? Colors.ConversationAi.Subtle : note ? Colors.Warning.Subtle : Colors.Surface,
+          label: draft ? "AI draft from " + name : note ? "Internal note from " + name : "Message from " + name) {
+      Row(gap: 2, align: Align.Center, minW: "0") {
+        if (draft || message.ByAgent != null) {
+          // An AI has no face and no initials: its sparkle, in its colour, where a person's avatar would be.
+          // On a draft's wash the circle is the surface, so it still reads as one.
+          Box(w: Length.AvatarSm, h: Length.AvatarSm, rounded: Radius.Circle,
+              bg: draft ? Colors.Surface : Colors.ConversationAi.Subtle,
+              align: Align.Center, justify: Justify.Center, shrink: 0, decorative: true) {
+            Icon(Icons.Sparkles, size: 14, color: Colors.ConversationAi);
+          }
+        } else {
+          Avatar(ConversationWords.Initials(name), size: Size.Sm);
+        }
+        // A long name is cut, never the card: on a phone the head row has no room to spare.
+        Text(name, fontWeight: FontWeight.Semibold, fontSize: FontSize.Label, whiteSpace: WhiteSpace.Nowrap,
+             overflow: Overflow.Hidden, textOverflow: TextOverflow.Ellipsis, minW: "0");
+        if (message.Visibility == EntryVisibility.Internal) { Text("internal note", color: Colors.Warning, fontSize: FontSize.Caption); }
+        if (draft) { AiMark("AI draft — not sent"); }
+        else if (message.ByAgent != null) { AiMark(desk ? "Sent by AI" : "AI assistant"); }
+        // A reply an AI sent already says so in its mark; "replied" beside it is one word too many on a phone.
+        if (!note && message.ByAgent == null) {
+          Text(inbound ? "via " + message.ChannelKey : "replied", color: Colors.TextMuted, fontSize: FontSize.Caption);
+        }
+        Spacer();
+        // What a customer wrote can be split off into a conversation of its own — on the desk, where the app offers it.
+        // A quiet icon with its name on hover: it is a rare move, and a word here crowds the head of every message.
+        if (desk && onSplit != null && inbound && !note) {
+          IconButton(splitLabel, () => onSplit!(message.Id), size: Size.Sm, tone: Tone.Ghost) { Icon(Icons.ExternalLink, size: 14); }
+        }
+        Text(message.At.ToString("d MMM, HH:mm"), color: Colors.TextMuted, fontSize: FontSize.Caption, fontFamily: Font.Mono,
+             whiteSpace: WhiteSpace.Nowrap);
+      }
+      if (translated) { Text(message.CanonicalText ?? "", whiteSpace: "pre-wrap"); }
+      else if (received) { Text(sentIn[0].Text, whiteSpace: "pre-wrap"); }
+      else if (message.Format == TextFormat.Markdown) { Markdown(message.Text); }
+      else { MessageBody(message.Text, message.QuotedText); }
+      if (translated || received || (desk && sentIn.Count > 0)) {
+        Row(gap: 2, align: Align.Center, wrap: Wrapping.Wrap) {
+          Icon(Icons.Messages, size: 14, color: Colors.TextMuted);
+          Text(translated ? "Translated from " + ConversationWords.LanguageName(message.Language ?? "")
+               : received ? "Translated from " + ConversationWords.LanguageName(message.Language ?? "en")
+               : "Sent in " + string.Join(", ", sentIn.Select(r => ConversationWords.LanguageName(r.Language))),
+               color: Colors.TextMuted, fontSize: FontSize.Caption);
+          Button(other ? (desk && !translated ? "Hide what they received" : "Hide the original")
+                       : (desk && !translated ? "Show what they received" : "Show the original"),
+                 onPress: ToggleOther, tone: Tone.Ghost, size: Size.Sm);
+        }
+        if (other) {
+          Stack(gap: 1, px: 3, py: 2, rounded: Radius.Md, bg: Colors.Sunken, label: otherLabel) {
+            if (translated || received) {
+              Text("As written, in " + ConversationWords.LanguageName(message.Language ?? (received ? "en" : "")), color: Colors.TextMuted,
+                   fontSize: FontSize.Caption);
+              if (message.Format == TextFormat.Markdown) { Markdown(message.Text); } else { MessageBody(message.Text, message.QuotedText); }
+            } else {
+              foreach (var r in sentIn) {
+                Text("In " + ConversationWords.LanguageName(r.Language), color: Colors.TextMuted, fontSize: FontSize.Caption);
+                Text(r.Text, whiteSpace: "pre-wrap");
+              }
+            }
+          }
+        }
+      }
+      if (files != null && files.Count > 0) { MessageFiles(files); }
+      if (message.ApprovedFrom != null) { AiDraftedNote(message, desk); }
+      // A reply that went out on a channel says what became of it — the desk must never believe "sent" that was not.
+      if (desk && delivery != null) {
+        Row(gap: 1, align: Align.Center) {
+          if (delivery.State == DeliveryState.Sent && delivery.Outcome == DeliveryOutcome.Failed) {
+            Lamp(tone: Tone.Danger);
+            Text("Did not arrive" + (delivery.To != null ? " at " + delivery.To : "") + " — " + (delivery.Problem ?? "the carrier gave it back"),
+                 color: Colors.Danger, fontSize: FontSize.Caption);
+          } else if (delivery.State == DeliveryState.Sent) {
+            Icon(Icons.Check, size: 14, color: Colors.Success);
+            Text("Sent by " + delivery.ChannelKey + (delivery.To != null ? " to " + delivery.To : ""), color: Colors.TextMuted,
+                 fontSize: FontSize.Caption);
+          }
+          if (delivery.State == DeliveryState.Queued) {
+            Lamp(live: true, tone: Tone.Primary);
+            Text("Sending by " + delivery.ChannelKey + "…", color: Colors.TextMuted, fontSize: FontSize.Caption);
+          }
+          if (delivery.State == DeliveryState.AwaitingLanguage) {
+            Lamp(live: true, tone: Tone.Primary);
+            Text("Translating, then sending by " + delivery.ChannelKey + "…", color: Colors.TextMuted, fontSize: FontSize.Caption);
+          }
+          if (delivery.State == DeliveryState.Held) {
+            Lamp(tone: Tone.Danger);
+            Text("Not sent — " + (delivery.Problem ?? "held"), color: Colors.Danger, fontSize: FontSize.Caption);
+          }
+        }
+      }
+    }
+  }
+}

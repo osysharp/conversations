@@ -1,0 +1,13 @@
+namespace Osysharp.Conversations;
+
+/// What `ConversationChannels.Receive` did.
+public class InboundResult {
+  public Conversation? Conversation;
+  public Message? Message;
+  /// The same message had arrived before — nothing new was written.
+  public bool Duplicate;
+  /// A new conversation was started for it.
+  public bool Started;
+  /// It was an auto-reply: recorded as an internal event, not a message.
+  public bool Automatic;
+}

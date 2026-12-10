@@ -1,0 +1,73 @@
+namespace Osysharp.Conversations;
+
+/// Something that HAPPENED on the conversation — an assignment, a status change, an SLA breach, an approval. Written by
+/// other kits and the app through `conversation.Record`, or as a kind of their own derived from this when it needs typed columns.
+///
+/// ⚑ IT HOLDS THE FACTS, NEVER THE SENTENCE. What happened — its `Kind` and the facts below, as they were at
+///   the time — is stored; the words are said when it is READ, in the reader's language, by `ConversationCopy
+///   .EventSentence`. So an Arabic desk reads its history in Arabic and a Swedish one in Swedish, from the same row. A
+///   kind with facts of its own keeps them in `Facts` as its own class (`JsonSerializer.Serialize(new TicketFacts {…})`)
+///   and says them in its `EventSentence` override (`JsonSerializer.Deserialize<TicketFacts>(e.Facts)`). It is always
+///   written through `conversation.Record` — the kit's own code — because a customer, or a timer, drives bodies that write the
+///   timeline, and the floor below lets only the kit write past it.
+[Authority(Extensible)]
+public entity ConversationEvent : ConversationEntry {
+  /// "<source>.<what>" — "inbox.assigned", "sla.first-reply-breached", "agents.draft-approved".
+  [Required, MaxLength(120)] string Kind;
+  /// The kit or app that wrote it — "Osysharp.WorkQueues".
+  [Required, MaxLength(60)] string Source;
+  /// Who it is about, as named at the time — the customer merged, the colleague it was handed to — and, when it is a
+  /// party, which: erasing who they are reaches the name here too.
+  [Classification(Personal.Identity), MaxLength(200)] string Person = "";
+  Party? PersonParty;
+  /// The second person it names — the party a customer was merged into.
+  [Classification(Personal.Identity), MaxLength(200)] string OtherPerson = "";
+  Party? OtherParty;
+  /// Somebody's own words about it — the reason given for an erasure, a merge, a closing.
+  [Classification(Personal.Content), MaxLength(1000)] string Detail = "";
+  /// A number it names — how many messages an erasure blanked.
+  int? Count;
+  /// Why an erasure ran, on the kit's own erasure lines.
+  ErasureCause? Cause;
+  /// The facts of a kind another kit or the app defines, as its own class, serialized — "inbox.assigned" keeps the
+  /// inbox's `InboxEvent`, "helpdesk.field" the desk's own. Personal, because what they hold can be: erased with the
+  /// conversation's words. A name that erasing who someone is must reach goes in `Person`, never only in here.
+  [Classification(Personal.Content)] Json? Facts;
+  /// Its words were erased with the conversation's: it keeps its place and kind, and reads as erased.
+  bool Erased;
+  /// The side conversation it is about — a side conversation started beside this one, or somebody answering in it.
+  Conversation? Side;
+
+  security {
+    allow read when ConversationAccess.IsCustomer
+      where Visibility == EntryVisibility.Customer && ConversationAccess.IsCustomerIn(Conversation.Id);
+    // A customer never writes the timeline's facts, nor changes or removes one.
+    deny create when !IsConversationStaff;
+    deny update when !IsConversationStaff;
+    deny delete when !IsConversationStaff;
+  }
+
+  /// What `happened` says, to whoever is reading — in their language, said from its facts by the app's
+  /// `ConversationCopy.EventSentence`. An event whose words were erased with its conversation says so.
+  public string Sentence() {
+    if (this.Erased) { return "Erased with the conversation's words."; }
+    return App.Setting<ConversationsSetup>().Copy.EventSentence(this);
+  }
+
+  /// One event, said for the reader — what a line that arrived after the timeline opened fetches. "" when they may not
+  /// read it.
+  [Server, AllowAnonymous]
+  public static string LineOf(Guid eventId) {
+    var happened = ConversationEvent.FirstOrDefault(e => e.Id == eventId);
+    return happened == null ? "" : happened.Sentence();
+  }
+
+  /// A merge's line names both parties as they are called now, and which parties they are — so erasing who either one is
+  /// reaches their name here too. A party with no name is said as "a customer" when it is read.
+  public void Names(Party person, Party other) {
+    this.Person = person.DisplayName;
+    this.PersonParty = person;
+    this.OtherPerson = other.DisplayName;
+    this.OtherParty = other;
+  }
+}

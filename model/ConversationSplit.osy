@@ -1,0 +1,90 @@
+namespace Osysharp.Conversations;
+
+using Osysharp.Identity;
+
+/// One message split off into a conversation of its own — what moved, from where, to where, and who did it.
+[Authority(Extensible)]
+public entity ConversationSplit {
+  /// The message that moves.
+  [Required] Message Message;
+  /// The conversation it was in, and the one it opens.
+  [Required] Conversation From;
+  [Required] Conversation Into;
+  [Required] DateTime At;
+  Principal? By;
+  /// Each timeline says what happened (false: the app writes lines of its own about it).
+  bool Record = true;
+  /// Why it was refused.
+  [MaxLength(500)] string? Problem;
+  SplitState State;                                      // no default — ConversationSplitting owns it
+
+  security {
+    // A split is the desk's: it moves what a customer wrote.
+    deny read when !IsConversationStaff;
+    deny create when !IsConversationStaff;
+    deny create where By != user;
+    deny update;
+    deny delete;
+  }
+}
+
+/// Makes a split's move once it is recorded — or refuses it, saying why. The kit's own run, so it alone moves an entry.
+public workflow ConversationSplitting {
+  Tracks    = ConversationSplit.State;
+  Autostart = true;
+  Initial   = Split;
+
+  state Split {
+    enter {
+      var s = this.Item;
+      var message = s.Message;
+      var from = s.From;
+      var into = s.Into;
+      // Checked again here, where it cannot be raced: what was recorded must still be a customer's message in `from`, and
+      // `into` a conversation with no message in it yet whose only customer-side seat is the message's writer — so a split
+      // can never put what one customer wrote where another customer reads it. (The app's own lines may already be on
+      // it: the new ticket says where it came from in the same commit.)
+      if (message.Conversation.Id != from.Id) {
+        s.Problem = "That message is no longer in the conversation it was split from.";
+        goto Refused;
+      }
+      if (message.Visibility != EntryVisibility.Customer || message.Direction != MessageDirection.Inbound || message.ByParty == null) {
+        s.Problem = "Only a message a customer wrote can be split off into a conversation of its own.";
+        goto Refused;
+      }
+      // SECURITY-INVARIANT(a-split-lands-only-where-its-writer-reads): a split moves a customer's words only into a
+      // conversation with no message in it whose only customer-side seat is their writer's — never into one another
+      // customer reads, whatever a record names. Guarded by tests/relations.test.osy
+      // (a_split_never_moves_a_message_where_another_customer_reads_it).
+      var writerId = message.ByParty!.Survivor().Id;
+      if (Message.Any(m => m.Conversation == into) || into.SplitFrom != null
+          || Participant.Any(p => p.Conversation == into && p.Party != null && p.Party.Id != writerId && p.LeftAt == null)) {
+        s.Problem = "A message is split off into a new conversation of its own writer's, with nothing written in it yet.";
+        goto Refused;
+      }
+      // The move. The platform gives a row that changes conversation the next place on its new one — it keeps no place
+      // of the old one's.
+      into.SplitFrom = from;
+      message.Conversation = into;
+      if (message.ExternalId != null && message.ExternalId != "") {
+        foreach (var k in ConversationThreadKey.Where(k => k.Conversation == from && k.ChannelKey == message.ChannelKey
+                                                           && k.Key == message.ExternalId).ToList()) {
+          k.Conversation = into;
+        }
+      }
+      // The old conversation's last word from its customer is what is left there.
+      var last = Message.Where(m => m.Conversation == from && m.Id != message.Id && m.Direction == MessageDirection.Inbound)
+        .OrderByDescending(m => m.At).FirstOrDefault();
+      from.LastCustomerEntryAt = last == null ? null : last.At;
+      if (s.Record) {
+        var writer = message.ByParty!.Survivor();
+        var left = from.Record("conversations.split-out", "Osysharp.Conversations", person: writer.DisplayName, personParty: writer);
+        left.Detail = into.Subject ?? "";
+        var came = into.Record("conversations.split-in", "Osysharp.Conversations", person: writer.DisplayName, personParty: writer);
+        came.Detail = from.Subject ?? "";
+      }
+    }
+  }
+
+  terminal cancel Refused { }
+}

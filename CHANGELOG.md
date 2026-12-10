@@ -1,0 +1,133 @@
+# Osysharp.Conversations — changes
+
+## 1.0.0
+- Grouped into classes (`osy restructure`). Calls move:
+  - `AnsweredSince(conversation, …)` → `conversation.AnsweredSince(…)`
+  - `ApplyLanguage(message)` → `message.ApplyLanguage()`
+  - `ApproveDraft(draft, …)` → `draft.ApproveDraft(…)`
+  - `Attach(message, …)` → `message.Attach(…)`
+  - `AttachReceived(message, …)` → `message.AttachReceived(…)`
+  - `BodyOf(…)` → `BodySegment.Read(…)`
+  - `ByConversation(…)` → `ConversationHit.ByConversation(…)`
+  - `CallerParty(…)` → `ConversationParties.Caller(…)`
+  - `CallersSeat(conversation)` → `conversation.CallersSeat()`
+  - `ChannelFor(…)` → `ConversationChannels.ForKey(…)`
+  - `ChannelReaching(…)` → `ConversationChannels.Reaching(…)`
+  - `ChatMailNotice()` → `WidgetWords.MailNoticeNow()`
+  - `ChatPath()` → `WidgetWords.ChatPagePath()`
+  - `ChatWidgetWords()` → `WidgetWords.Current()`
+  - `CheckSize(…)` → `MessageAttachment.CheckSize(…)`
+  - `ClaimAddress(party, …)` → `party.ClaimAddress(…)`
+  - `ContinueHere(…)` → `ConversationParties.ContinueHere(…)`
+  - `ContinueLinkFor(seat)` → `seat.ContinueLinkFor()`
+  - `ConversationEventLines(…)` → `EventLine.Recent(…)`
+  - `Reply(conversation, …)` → `conversation.Reply(…)`
+  - `ConversationsOfParty(party, …)` → `party.ConversationsOf(…)`
+  - `CopiedOn(…)` → `CopiedPerson.OnConversation(…)`
+  - `CopyIn(conversation, …)` → `conversation.CopyIn(…)`
+  - `CopyInByAddress(…)` → `Conversation.CopyInByAddress(…)`
+  - `CustomerLanguageOf(conversation)` → `conversation.CustomerLanguageOf()`
+  - `DeliveryOf(…)` → `MessageDelivery.ForMessage(…)`
+  - `DeliveryReport(…)` → `MessageDelivery.Report(…)`
+  - `Describe(…)` → `FileSeen.Describe(…)`
+  - `DoLanguageWork(message, …)` → `message.DoLanguageWork(…)`
+  - `EraseFilesAbout(m, …)` → `m.EraseFilesAbout(…)`
+  - `EraseFilesOf(m)` → `m.EraseFilesOf()`
+  - `Erased()` → `ConversationWords.Erased()`
+  - `EventLineOf(…)` → `ConversationEvent.LineOf(…)`
+  - `EventWords(happened)` → `happened.Sentence()`
+  - `ExportPartyData(party)` → `party.ExportData()`
+  - `ExportPartyDataAsJson(party)` → `party.ExportDataAsJson()`
+  - `FilesFor(…)` → `MessageAttachment.FilesFor(…)`
+  - `FilesOf(message)` → `message.FilesOf()`
+  - `FirstLineOf(…)` → `ConversationWords.FirstLine(…)`
+  - `Highlight(…)` → `CodeLine.Highlight(…)`
+  - `InitialsOf(…)` → `ConversationWords.Initials(…)`
+  - `IsConversationCustomer` → `ConversationAccess.IsCustomer` (a policy: write it so in a `when`)
+  - `IsCustomerIn(…)` → `ConversationAccess.IsCustomerIn(…)` (a policy)
+  - `IsCustomerParty(…)` → `ConversationAccess.IsCustomerParty(…)` (a policy)
+  - `IsMySeat(…)` → `ConversationAccess.IsMySeat(…)` (a policy)
+  - `IsParty(…)` → `ConversationAccess.IsParty(…)` (a policy)
+  - `IsExpired(c)` → `c.IsExpired()`
+  - `IsInThread(conversation, …)` → `conversation.IsInThread(…)`
+  - `KeepUpload(…)` → `PendingFile.Keep(…)`
+  - `LanguageNameOf(…)` → `ConversationWords.LanguageName(…)`
+  - `LanguageOfExtension(…)` → `FileSeen.LanguageOfExtension(…)`
+  - `LanguagePending(message)` → `message.LanguagePending()`
+  - `LanguageStatusOf(…)` → `LanguageStatus.Read(…)`
+  - `LanguageWorkEnded(message)` → `message.LanguageWorkEnded()`
+  - `LinesOf(…)` → `CodeLine.TextLines(…)`
+  - `LinkSignedInAccount(…)` → `ConversationParties.LinkSignedInAccount(…)`
+  - `MarkConversationRead(…)` → `Conversation.MarkReadById(…)`
+  - `MarkFileAbout(attachment, …)` → `attachment.MarkFileAbout(…)`
+  - `MarkRead(conversation)` → `conversation.MarkRead()`
+  - `MarkReadUpTo(conversation, …)` → `conversation.MarkReadUpTo(…)`
+  - `MatchConversation(…)` → `Conversation.Match(…)`
+  - `Megabytes(…)` → `ConversationWords.Megabytes(…)`
+  - `MergeIntoParty(…)` → `ConversationParties.MergeInto(…)`
+  - `MergeParties(kept, …)` → `kept.Merge(…)`
+  - `MySeat(conversation)` → `conversation.MySeat()`
+  - `Names(merged, …)` → `merged.Names(…)`
+  - `NormalisedPoint(…)` → `ContactPoint.Normalised(…)`
+  - `OpenConversation(with, …)` → `with.OpenConversation(…)`
+  - `OpenThread(…)` → `ConversationOpening.Read(…)`
+  - `OtherSide(…)` → `TypingSignal.IsFromOtherSide(…)`
+  - `OwnFiles(…)` → `MessageAttachment.OwnFiles(…)`
+  - `PartyCardFor(party)` → `party.CardFor()`
+  - `PartyCardOf(…)` → `PartyCardFacts.Read(…)`
+  - `PartyKnownBy(…)` → `ConversationParties.KnownBy(…)`
+  - `NameOf(p)` → `p.ShownName()`
+  - `PartyReachedBy(…)` → `ConversationParties.ReachedBy(…)`
+  - `Post(conversation, …)` → `conversation.Send(…)`
+  - `PreviewOf(…)` → `AttachmentPreview.Read(…)`
+  - `ProbablyTheSame(party)` → `party.ProbablyTheSame()`
+  - `ProveAddress(…)` → `PointCheck.ProveAddress(…)`
+  - `ProvePoint(point, …)` → `point.ProvePoint(…)`
+  - `QueueDeliveries(message, …)` → `message.QueueDeliveries(…)`
+  - `ReachOn(party, …)` → `party.ReachOn(…)`
+  - `ReadyTranslator()` → `ConversationTranslation.Ready()`
+  - `ReceiveInbound(…)` → `ConversationChannels.Receive(…)`
+  - `Record(conversation, …)` → `conversation.Record(…)`
+  - `RegisterThreadKey(conversation, …)` → `conversation.RegisterThreadKey(…)`
+  - `RenderingsFor(…)` → `MessageText.RenderingsFor(…)`
+  - `ReplyAsCustomer(…)` → `Message.ReplyAsCustomer(…)`
+  - `ReplyFromDesk(…)` → `Message.ReplyFromDesk(…)`
+  - `SafeFileName(…)` → `MessageAttachment.SafeName(…)`
+  - `SameLanguage(…)` → `MessageText.SameLanguage(…)`
+  - `SearchConversations(…)` → `ConversationHit.Search(…)`
+  - `SeatAi(conversation, …)` → `conversation.SeatAi(…)`
+  - `Seat(conversation, …)` → `conversation.SeatMember(…)`
+  - `SeatParty(conversation, …)` → `conversation.SeatParty(…)`
+  - `SegmentsOf(…)` → `BodySegment.Split(…)`
+  - `SendAddressCode(…)` → `PointCheck.SendAddressCode(…)`
+  - `SentenceFor(…)` → `EventLine.SentenceFor(…)`
+  - `SetSideDone(side, …)` → `side.SetSideDone(…)`
+  - `SetSideDoneById(…)` → `Conversation.SetSideDoneById(…)`
+  - `ShownFor(…)` → `MessageText.ShownFor(…)`
+  - `SideConversationLineOf(…)` → `SideConversationLine.Read(…)`
+  - `SideConversationsOf(…)` → `SideConversationLine.Beside(…)`
+  - `SimilarConversations(conversation, …)` → `conversation.Similar(…)`
+  - `SplitOff(message, …)` → `message.SplitOff(…)`
+  - `StartConversation(…)` → `Conversation.Start(…)`
+  - `StartFromWidget(…)` → `Conversation.StartFromWidget(…)`
+  - `StartSideConversation(parent, …)` → `parent.StartSide(…)`
+  - `StartSideConversationTo(…)` → `Conversation.StartSideTo(…)`
+  - `Survivor(party)` → `party.Survivor()`
+  - `TakeDown(conversation, …)` → `conversation.TakeDown(…)`
+  - `TextSentIn(message, …)` → `message.TextSentIn(…)`
+  - `TranslateAgain(…)` → `MessageLanguageWork.TranslateAgain(…)`
+  - `TranslateConversationAgain(…)` → `Conversation.TranslateAgain(…)`
+  - `TranslatorNotReady()` → `ConversationTranslation.NotReady()`
+  - `TypingIn(conversation, …)` → `conversation.SetTyping(…)`
+  - `TypingInConversation(…)` → `Conversation.SetTypingById(…)`
+  - `Uncopy(seat)` → `seat.Uncopy()`
+  - `UncopySeat(…)` → `Participant.UncopySeat(…)`
+  - `UnmergeParties(…)` → `PartyMerge.UnmergeParties(…)`
+  - `Unread(conversation)` → `conversation.Unread()`
+  - `UnreadToMail(seat, …)` → `seat.UnreadToMail(…)`
+  - `VisitorParty(…)` → `ConversationParties.OfThisVisit(…)`
+  - `WhatIs(…)` → `FileSeen.Sniff(…)`
+  - `Write(conversation, …)` → `conversation.Write(…)`
+- No longer public, so a project cannot call them: `AccountParty(…)`, `EraseOriginal(…)`, `ExtensionOf(…)`, `FollowUpLater(…)`, `HappenedAt(…)`, `IdsIn(…)`, `IsText(…)`, `KeywordsOf(…)`, `LanguageNamed(…)`, `MagicType(…)`, `NewProofCode()`, `PassesLuhn(…)`, `ProofFingerprint(…)`, `Push(…)`, `RenderForCustomers(…)`, `SideLine(…)`, `SignedAs(…)`, `TypeOfExtension(…)`, `WriteInbound(…)`. They are the package's own now.
+- Published tools, actions and actors keep their names: what calls them by name is unchanged.
+- A project moves when it bumps the kit: `use Osysharp.Conversations@1;`, then the calls above.

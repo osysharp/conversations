@@ -1,0 +1,61 @@
+namespace Osysharp.Conversations;
+
+using Osysharp.Ui;
+
+/// The desk's card for a party: its addresses and numbers and how far each is PROVEN (a proof, a mail received from
+/// it, an agent's say-so — only the first is proof), which parties look like the same person (merge one in with a
+/// click), and
+/// its merges (undo one). A suggestion never merges by itself.
+[Composable]
+public component PartyCard(Guid partyId) {
+  PartyCardFacts facts = new PartyCardFacts();
+  string problem = "";
+
+  on mount { facts = PartyCardFacts.Read(partyId); }
+  action Refresh() { facts = PartyCardFacts.Read(partyId); }
+  action MergeIn(Guid other) {
+    problem = "";
+    try { ConversationParties.MergeInto(partyId, other); } catch (Exception ex) { problem = ex.Message; }
+    facts = PartyCardFacts.Read(partyId);
+  }
+  action Undo(Guid merge) {
+    problem = "";
+    try { PartyMerge.UnmergeParties(merge); } catch (Exception ex) { problem = ex.Message; }
+    facts = PartyCardFacts.Read(partyId);
+  }
+
+  render {
+    Card(title: facts.Name) {
+      Stack(gap: 3) {
+        if (facts.MergedInto != "") { Alert($"Merged into {facts.MergedInto}.", tone: Tone.Default); }
+        if (facts.HasAccount) { Badge("Signed-in customer", tone: Tone.Ghost); }
+        Stack(gap: 1, role: UiRole.List, label: "Addresses and numbers") {
+          foreach (var p in facts.Points) {
+            Row(gap: 2, align: Align.Center, role: UiRole.ListItem) {
+              Text(p.Value, fontFamily: Font.Mono, fontSize: FontSize.Label);
+              Badge(p.Standing, tone: p.Proven ? Tone.Success : Tone.Ghost);
+            }
+          }
+        }
+        if (facts.Suggestions.Count > 0) {
+          Stack(gap: 1, label: "Probably the same person") {
+            Text("Probably the same person", fontWeight: FontWeight.Semibold, fontSize: FontSize.Label);
+            foreach (var s in facts.Suggestions) {
+              Row(gap: 2, align: Align.Center, justify: Justify.Between) {
+                Text($"{s.Name} — shares {s.Shares}", color: Colors.TextMuted, fontSize: FontSize.Label);
+                Button($"Merge {s.Name} into this one", onPress: () => MergeIn(s.Party), tone: Tone.Ghost, size: Size.Sm);
+              }
+            }
+          }
+        }
+        foreach (var m in facts.Merges) {
+          Row(gap: 2, align: Align.Center, justify: Justify.Between) {
+            Text(m.Sentence, color: Colors.TextMuted, fontSize: FontSize.Caption);
+            if (m.CanUndo) { Button("Undo", onPress: () => Undo(m.Merge), tone: Tone.Ghost, size: Size.Sm); }
+          }
+        }
+        if (problem != "") { Alert(problem, tone: Tone.Danger); }
+      }
+    }
+  }
+}

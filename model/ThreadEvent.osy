@@ -1,0 +1,24 @@
+namespace Osysharp.Conversations;
+
+/// Something that happened, as a quiet line between messages — internal ones say so. `sentence` is what it says, in the
+/// reader's language (`EventLine.Recent`); a line that arrived after the thread opened fetches its own as it
+/// appears. Who did it is added when the sentence does not already name them.
+[Composable]
+internal component ThreadEvent(ConversationEvent happened, string sentence = "") {
+  string fetched = "";
+  on mount { if (sentence == "") { fetched = ConversationEvent.LineOf(happened.Id); } }
+  live var line = sentence != "" ? sentence : fetched;
+  render {
+    if (line != "") {
+      Row(gap: 2, align: Align.Center, px: 4, py: 1, animation: KitArrive) {
+        Box(w: "6px", h: "6px", rounded: Radius.Circle, bg: Colors.Border, shrink: 0, decorative: true) { }
+        Text(happened.ByName != "" && happened.ByName != happened.Source && !line.Contains(happened.ByName)
+               ? $"{line} · by {happened.ByName}" : line,
+             color: Colors.TextMuted, fontSize: FontSize.Caption);
+        // One line, as on a message: on a phone a long summary squeezed it to "4" / "Oct," / "12:54".
+        Text(happened.At.ToString("d MMM, HH:mm"), color: Colors.TextMuted, fontSize: FontSize.Caption, fontFamily: Font.Mono,
+             whiteSpace: WhiteSpace.Nowrap);
+      }
+    }
+  }
+}

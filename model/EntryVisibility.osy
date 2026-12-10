@@ -1,0 +1,12 @@
+namespace Osysharp.Conversations;
+
+/// Who may see an entry. IMMUTABLE once written, for everyone — an approved AI draft becomes a NEW customer-visible
+/// message pointing back at it; nothing ever flips.
+public enum EntryVisibility {
+  /// The customer sees it — a reply, their own message, an event they are told about.
+  [Label("Customer")] Customer,
+  /// Staff only — a note, an assignment, an SLA breach.
+  [Label("Internal")] Internal,
+  /// Staff only, written by or for an AI — a draft, a suggestion.
+  [Label("AI, internal")] AiInternal,
+}

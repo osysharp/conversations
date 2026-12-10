@@ -1,0 +1,8 @@
+namespace Osysharp.Conversations;
+
+/// The "continue by email" clock on a chat participant (`WebFollowUp`).
+public enum FollowUpState {
+  [Label("None")] None,
+  [Label("Waiting")] Pending,
+  [Label("Mailed")] Sent,
+}

@@ -1,0 +1,8 @@
+namespace Osysharp.Conversations;
+
+/// Where a text came from — the original as written, a machine's translation, or a person's.
+public enum TextSource {
+  [Label("Original")] Original,
+  [Label("Machine translation")] Machine,
+  [Label("Human translation")] Human,
+}
