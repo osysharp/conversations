@@ -82,10 +82,10 @@ void a_mail_from_the_watched_mailbox_lands_with_only_what_was_new_and_keeps_the_
 void a_bounce_names_our_mail_in_its_returned_part_and_that_delivery_fails() {
   runas (Ada) { Watch(); }
   runas (Ada) {
-    var c = OpenConversation(PartyFor("nobody@example.test"), "Your order");
+    var c = PartyFor("nobody@example.test").OpenConversation("Your order");
     UnitOfWork.Commit();
     c.ReplyChannel = "email";
-    Post(c, "Your order shipped.");
+    c.Send("Your order shipped.");
     UnitOfWork.Commit();
     foreach (var d in MessageDelivery.ToList()) { Workflow.Settle(d); }
     foreach (var o in OutgoingMail.ToList()) { Workflow.Settle(o); }
@@ -125,7 +125,7 @@ void the_reference_goes_out_in_the_subject_and_brings_back_an_answer_that_droppe
     UnitOfWork.Commit();
     var c = Conversation.Single();
     c.Reference = "1419";
-    Post(c, "We'll fix it.");
+    c.Send("We'll fix it.");
     UnitOfWork.Commit();
     foreach (var d in MessageDelivery.ToList()) { Workflow.Settle(d); }
     foreach (var o in OutgoingMail.ToList()) { Workflow.Settle(o); }
@@ -151,7 +151,7 @@ void a_guessed_reference_admits_nobody() {
     UnitOfWork.Commit();
     var c = Conversation.Single();
     c.Reference = "1419";
-    Post(c, "We'll fix it.");
+    c.Send("We'll fix it.");
     UnitOfWork.Commit();
     foreach (var d in MessageDelivery.ToList()) { Workflow.Settle(d); }
     foreach (var o in OutgoingMail.ToList()) { Workflow.Settle(o); }

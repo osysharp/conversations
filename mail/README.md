@@ -13,7 +13,7 @@ delivery it answers failed, and the mail system that sent it is never listed as 
 // app.osy
 use Osysharp.Identity@0;
 use Osysharp.Mail@1;
-use Osysharp.Conversations@0;
+use Osysharp.Conversations@1;
 // Osysharp.Conversations.Mail is not written: it arrives by itself, because the app uses what it completes (`osy lock` says so)
 use Osysharp.Workflow;
 use Osysharp.Ui;
@@ -60,7 +60,7 @@ exactly as for a quoted Message-ID — anyone else starts a conversation of thei
 ## Receiving
 
 `MailConversationChannel.ReceiveMail(MailMessage)` is the one entry point: it takes a mail as the mailbox receiver hands it over and answers
-what `ReceiveInbound` did. [Osysharp.Mail.Receiving](https://osyrin.com/templates/kits/mail-receiving/) watches the
+what `ConversationChannels.Receive` did. [Osysharp.Mail.Receiving](https://osyrin.com/templates/kits/mail-receiving/) watches the
 app's mailboxes (Gmail and Microsoft 365 over OAuth, IMAP), and `app.Mail.Receiver = new MailIntoConversations();` files
 each message it accepts through it; an app's own webhook can call it too. Called directly, it runs as the caller's
 account, which the app's `IsConversationStaff` must admit.
@@ -166,7 +166,7 @@ using ConversationsMailTests;
 void a_reply_goes_from_the_address_it_came_to_and_threads_in_the_customers_mail() {
   runas (Inbox) { MailConversationChannel.ReceiveMail(Received("ana@example.test", "<m1@example.test>", "Wrong total.", "billing@desk.test")); UnitOfWork.Commit(); }
   runas (Ada) {
-    Post(Conversation.Single(), "Corrected — a new invoice is on its way.");
+    Conversation.Single().Send("Corrected — a new invoice is on its way.");
     UnitOfWork.Commit();
     DeliverAll();
   }

@@ -109,7 +109,7 @@ public class MailConversationChannel : IConversationChannel {
   /// recorded and never answered; a bounce marks the delivery it answers failed. Runs as the receiver (the system, in
   /// `ReceivedMailHandling`), or as an account the app's `IsConversationStaff` admits.
   public static InboundResult ReceiveMail(MailMessage mail, FileAsset? original = null) {
-    var channel = ChannelFor("email") as MailConversationChannel;
+    var channel = ConversationChannels.ForKey("email") as MailConversationChannel;
     var ours = channel == null ? new List<string>() : channel.Addresses().Select(e => e.Trim().ToLower()).ToList();
     var from = AddressOf(mail.From);
     List<string> addressed = [];
@@ -152,7 +152,7 @@ public class MailConversationChannel : IConversationChannel {
     // A BOUNCE answers a mail WE sent: mark that delivery failed, and record nothing else of it.
     if (IsBounce(mail)) {
       foreach (var id in threadKeys) {
-        DeliveryReport("email", id, DeliveryOutcome.Failed, $"The mail bounced: {mail.Subject}");
+        MessageDelivery.Report("email", id, DeliveryOutcome.Failed, $"The mail bounced: {mail.Subject}");
       }
     }
 
@@ -164,7 +164,7 @@ public class MailConversationChannel : IConversationChannel {
       files.Add(new InboundFile { FileName = a.FileName, ContentType = a.ContentType, ContentId = a.ContentId,
                                   Inline = a.ContentId != "", Content = a.Content });
     }
-    return ReceiveInbound(new InboundMessage {
+    return ConversationChannels.Receive(new InboundMessage {
       ChannelKey = "email", Endpoint = endpoint, From = from, FromName = NameOf(mail.From),
       AlsoTo = addressed.Where(a => a != from && !ours.Contains(a)).ToList(),
       ExternalId = mail.MessageId, ThreadKeys = threadKeys, Subject = mail.Subject,
