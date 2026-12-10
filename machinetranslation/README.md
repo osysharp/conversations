@@ -13,7 +13,7 @@ does not already send it.
 
 ```osy
 app Desk {
-  use Osysharp.Conversations@0;
+  use Osysharp.Conversations@1;
   // Osysharp.Conversations.MachineTranslation is not written: it arrives by itself, because the app uses what it completes (`osy lock` says so)
   model "model/**/*.osy";
 }
@@ -66,7 +66,7 @@ using ConversationsMachineTranslationTests;
 [Test(Shop)]
 void a_swedish_message_is_read_in_english_and_a_reply_reaches_her_in_swedish() {
   runas (new Visitor { Id = "visit-sv" }) {
-    StartConversation("Hej! Min cykel från Velora har en trasig växel och jag vill veta om den täcks av garantin.", "Växel");
+    Conversation.Start("Hej! Min cykel från Velora har en trasig växel och jag vill veta om den täcks av garantin.", "Växel");
   }
   Background.Settle();
   runas (Ada) {
@@ -77,7 +77,7 @@ void a_swedish_message_is_read_in_english_and_a_reply_reaches_her_in_swedish() {
     // Told offline — the one call was the translation, which kept the shop's name as written.
     Assert.Equal(1, Asked.Count());
     Assert.Contains("\"Velora\" stays \"Velora\"", Asked.Single().Prompt);
-    Post(hers.Conversation, "Yes — the gears are covered for two years. Bring it in any day.");
+    hers.Conversation.Send("Yes — the gears are covered for two years. Bring it in any day.");
     UnitOfWork.Commit();
   }
   Background.Settle();
@@ -104,7 +104,7 @@ using ConversationsMachineTranslationTests;
 [Test(Shop)]
 void an_english_message_costs_no_call() {
   runas (new Visitor { Id = "visit-en" }) {
-    StartConversation("Hello, my gears are broken and I would like to know if the warranty covers them.", "Gears");
+    Conversation.Start("Hello, my gears are broken and I would like to know if the warranty covers them.", "Gears");
   }
   Background.Settle();
   runas (Ada) {
