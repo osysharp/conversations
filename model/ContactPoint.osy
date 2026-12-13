@@ -26,28 +26,28 @@ public entity ContactPoint {
   security {
     // A customer reads the points of their own party.
     allow read when ConversationAccess.IsCustomer where ConversationAccess.IsParty(Party.Id);
-    allow read when IsAuthenticator;
+    allow read when RoleGrant.IsAuthenticator;
     // …and adds a CLAIM to it (an address typed in the widget) — never to anybody else's party.
     allow create when ConversationAccess.IsCustomer where ConversationAccess.IsParty(Party.Id);
-    allow create when IsAuthenticator;
+    allow create when RoleGrant.IsAuthenticator;
     // A continue link — mailed to the party's address, so held by whoever reads that mailbox — adds the browser that
     // opens it to the party it was mailed for: a `Visitor` point, and only the browser's OWN (the floor below).
     allow create by ConversationContinueLink
       where Party == ConversationContinueLink.Row && Kind == ContactPointKind.Visitor;
-    allow update when IsAuthenticator;
+    allow update when RoleGrant.IsAuthenticator;
 
     // SECURITY-INVARIANT(visitor-point-is-the-visitors-own): a Visitor point is what lets a browser read a party's
     // conversations, so one is made only with the CALLER's own proved visit id, and its value is nobody's to read.
     // Guarded by tests/parties.test.osy (a_visitor_point_cannot_be_planted_for_another_visit, nobody_reads_a_visit_id).
-    deny create when !IsAuthenticator where Kind == ContactPointKind.Visitor && Value != Visitor.Id;
-    deny read Value when !IsAuthenticator where Kind == ContactPointKind.Visitor;
+    deny create when !RoleGrant.IsAuthenticator where Kind == ContactPointKind.Visitor && Value != Visitor.Id;
+    deny read Value when !RoleGrant.IsAuthenticator where Kind == ContactPointKind.Visitor;
     // SECURITY-INVARIANT(verification-is-proof-not-assertion): proof is written only by the proof flows (the sign-in
     // flow's principal) — an agent's "confirmed on the phone" is `AssertedBy`, never `VerifiedKey`; account linking and
     // automatic merges trust the latter. Guarded by tests/parties.test.osy (an_agent_cannot_mark_an_address_verified).
-    deny create when !IsAuthenticator where VerifiedKey != null || VerifiedAt != null || VerifiedBy != null;
-    deny update VerifiedKey when !IsAuthenticator;
-    deny update VerifiedAt when !IsAuthenticator;
-    deny update VerifiedBy when !IsAuthenticator;
+    deny create when !RoleGrant.IsAuthenticator where VerifiedKey != null || VerifiedAt != null || VerifiedBy != null;
+    deny update VerifiedKey when !RoleGrant.IsAuthenticator;
+    deny update VerifiedAt when !RoleGrant.IsAuthenticator;
+    deny update VerifiedBy when !RoleGrant.IsAuthenticator;
     deny update Value;
     deny update Party;
     deny update Kind;

@@ -52,7 +52,7 @@ public entity Conversation {
       when ConversationAccess.IsCustomer where ConversationAccess.IsCustomerIn(Id);
 
     // A non-staff caller opens a conversation only as its own visit.
-    deny create when !IsConversationStaff && !IsAuthenticator where StartedByVisit != Visitor.Id;
+    deny create when !IsConversationStaff && !RoleGrant.IsAuthenticator where StartedByVisit != Visitor.Id;
     deny update StartedByVisit;
     deny update StartedAt;
     deny update Subject when !IsConversationStaff;

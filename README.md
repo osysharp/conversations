@@ -67,7 +67,7 @@ component DeskPage(Guid id) {
   `ConversationParties.LinkSignedInAccount(account, account.Email, account.EmailVerifiedAt != null)` from your `AccountEvents.SignedIn`.
   With a proven address it links the party holding that address PROVEN, or makes the account one of its own. An
   unproven address links nothing. Your party subtype must grant
-  the sign-in flow `allow read, create, update when IsAuthenticator`, because grants are never inherited from the base.
+  the sign-in flow `allow read, create, update when RoleGrant.IsAuthenticator`, because grants are never inherited from the base.
 - **Never answer twice.** `c.AnsweredSince(seen)` is a colleague's customer-visible reply written after the place you
   last had on screen. Ask it before sending, and tell the writer who got there first.
 - **They left the chat? They get the answer by mail.** A reply in the chat that nobody has read after ten minutes

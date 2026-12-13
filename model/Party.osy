@@ -36,19 +36,19 @@ public entity Party {
     // A customer reads their own party: the account it is linked to, the visit that made it, a browser it was
     // continued in — or the one a continue link names (`IsCustomerParty`).
     allow read when ConversationAccess.IsCustomer where ConversationAccess.IsCustomerParty(Id);
-    allow read when IsAuthenticator;
+    allow read when RoleGrant.IsAuthenticator;
     // A visit makes its own party (the widget's first message). The floor below keeps it to its own visit.
-    allow create when IsAnonymous || IsAuthenticated || IsAuthenticator;
-    allow update when IsAuthenticator;
+    allow create when IsAnonymous || IsAuthenticated || RoleGrant.IsAuthenticator;
+    allow update when RoleGrant.IsAuthenticator;
 
     // SECURITY-INVARIANT(account-link-needs-two-verified-addresses): `Account` is what grants the portal — every
     // conversation of the party, through `IsCustomerIn`. Only the sign-in flow writes it (on a verified account address
     // equal to a verified point); an agent, a customer, an app function: never. Guarded by tests/security.test.osy
     // (nobody_but_the_sign_in_flow_links_a_party_to_an_account).
-    deny update Account when !IsAuthenticator;
-    deny create when !IsAuthenticator where Account != null;
+    deny update Account when !RoleGrant.IsAuthenticator;
+    deny create when !RoleGrant.IsAuthenticator where Account != null;
     // The widget bootstrap is the visit's own, never another's: a party made in this request names THIS visit, or none.
-    deny create when !IsAuthenticator && !IsConversationStaff where CreatedByVisit != Visitor.Id;
+    deny create when !RoleGrant.IsAuthenticator && !IsConversationStaff where CreatedByVisit != Visitor.Id;
     deny update CreatedByVisit;
     deny update MergedInto when !IsConversationStaff;
     deny update ErasedAt when !IsConversationStaff;

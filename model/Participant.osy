@@ -45,7 +45,7 @@ public entity Participant {
     // caller may take a seat only in a conversation THEY opened — its `CreatedBy` (stamped by the platform) or the
     // visit that started it — never in an existing one somebody else is having. Guarded by tests/security.test.osy
     // (an_outsider_cannot_join_somebody_elses_conversation, a_visitor_cannot_join_a_conversation_another_visit_started).
-    deny create when !IsConversationStaff && !IsAuthenticator
+    deny create when !IsConversationStaff && !RoleGrant.IsAuthenticator
       where Conversation.CreatedBy != user.Id && Conversation.StartedByVisit != Visitor.Id;
     deny update Conversation;
     deny update Party;

@@ -17,9 +17,9 @@ entity Person : Principal {
   /// Only the desk's people sign in with a password; a customer reaches the portal through the kit's flows.
   [MaxLength(200)] string? PasswordHash;
   security {
-    allow read when IsAuthenticated || IsAuthenticator;
-    allow create when IsAuthenticator;
-    deny read PasswordHash when !IsAuthenticator;
+    allow read when IsAuthenticated || RoleGrant.IsAuthenticator;
+    allow create when RoleGrant.IsAuthenticator;
+    deny read PasswordHash when !RoleGrant.IsAuthenticator;
   }
 }
 
@@ -31,7 +31,7 @@ entity Party : Osysharp.Conversations.Party {
     // A customer reads their own party — the kit's policy says who that is (an account, a visit, a continue link).
     allow read when ConversationAccess.IsCustomer where ConversationAccess.IsCustomerParty(Id);
     // …and the sign-in flow links an account to its party (or makes one) — grants are never inherited, so it is said here.
-    allow read, create, update when IsAuthenticator;
+    allow read, create, update when RoleGrant.IsAuthenticator;
     allow create when IsAnonymous || IsAuthenticated;
   }
 }
@@ -140,7 +140,7 @@ public class HeardChat : ConversationEvents {
 entity Handed {
   [Required] string Text;
   [MaxLength(10)] string To = "";
-  security { allow read, create when IsAnonymous || IsAuthenticated || IsAuthenticator; }
+  security { allow read, create when IsAnonymous || IsAuthenticated || RoleGrant.IsAuthenticator; }
 }
 
 /// A switch a test flips: the translator's key is missing — as good as no translator at all.
