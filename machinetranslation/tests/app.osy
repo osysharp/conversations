@@ -4,7 +4,7 @@
 app ConversationsMachineTranslationTests {
   model "model/**/*.osy";
   tests "**/*.test.osy";
-  use Osysharp.Identity@0;
+  use Osysharp.Identity@1;
   use Osysharp.Conversations@1;
   use Osysharp.Presence@1;
   use Osysharp.MachineTranslation@1;

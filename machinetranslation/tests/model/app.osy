@@ -11,8 +11,8 @@ policy CollaboratesOnRecords => IsConversationStaff;
 
 entity Person : Principal {
   security {
-    allow read when IsAuthenticated || IsAuthenticator;
-    allow create when IsAuthenticator;
+    allow read when IsAuthenticated || RoleGrant.IsAuthenticator;
+    allow create when RoleGrant.IsAuthenticator;
   }
 }
 
@@ -35,5 +35,5 @@ partial entity PartyErasure { security { allow read when IsConversationStaff; } 
 /// What the stubbed model was asked — so a test proves what was sent, and what never was.
 entity Asked {
   [Required, MaxLength(8000)] string Prompt;
-  security { allow read, create when IsAnonymous || IsAuthenticated || IsAuthenticator; }
+  security { allow read, create when IsAnonymous || IsAuthenticated || RoleGrant.IsAuthenticator; }
 }
