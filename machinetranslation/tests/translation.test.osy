@@ -13,7 +13,7 @@ using ConversationsMachineTranslationTests;
 void Shop() {
   var ada = new Person { Email = "ada@shop.test", DisplayName = "Ada" };
   new RoleGrant { Member = ada, Role = AppRole.Agent };
-  CompleteWith.Stub((request, call) => new LlmResult { Response = Scripted.Text(Tagged(Scripted.Asked(request))) });
+  Llm.CompleteWith.Stub((request, call) => new LlmResult { Response = Scripted.Text(Tagged(Scripted.Asked(request))) });
 }
 
 /// What the model in these tests answers for one prompt, noting that it was asked.

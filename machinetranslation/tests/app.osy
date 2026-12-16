@@ -1,5 +1,5 @@
 // The producer's test project for Osysharp.Conversations.MachineTranslation — a bicycle shop's web chat, answered in
-// English and read by each customer in their own language. No model is ever called: `CompleteWith.Stub` answers
+// English and read by each customer in their own language. No model is ever called: `Llm.CompleteWith.Stub` answers
 // and records what it was asked.
 app ConversationsMachineTranslationTests {
   model "model/**/*.osy";
@@ -8,7 +8,7 @@ app ConversationsMachineTranslationTests {
   use Osysharp.Conversations@1;
   use Osysharp.Presence@1;
   use Osysharp.MachineTranslation@1;
-  use Osysharp.Llm@4;
+  use Osysharp.Llm@5;
   // Osysharp.Conversations.MachineTranslation, the package under test, is not written: it arrives by itself because this app uses
   // Conversations and MachineTranslation, which it completes (`osy lock` includes it and says so).
   use Osysharp.Workflow;
